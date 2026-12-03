@@ -203,6 +203,9 @@ func TestUpgradeFromOlderRelease(t *testing.T) {
 	}
 	h.mustBeGone(pid, "Valheim after the older release stopped it")
 	h.mustBeAlive(mcPID, "Minecraft after the older release stopped Valheim")
+	// "stopped" shows a moment before the stop job is cleared, and a start
+	// asked for in between is refused (the Mac run hit that).
+	h.waitFor("the stop job to finish", time.Minute, func(s *status) bool { return s.Job == nil })
 	h.post("/api/server/start", nil)
 	h.waitFor("the older release to start Valheim again", 3*time.Minute, func(s *status) bool { return s.State == "online" })
 	pid = h.valheimPID() // a new process: the old one was stopped
