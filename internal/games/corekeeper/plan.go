@@ -182,15 +182,66 @@ const (
 	gameIDFile   = "GameID.txt"
 )
 
-// extraEnv is the environment the server needs on top of the app's. Only the
-// Linux server needs anything: Steam's library folder, as the shipped
-// _launch.sh sets it. Linux is only used by the real-server check; it
-// also needs a display (Xvfb), which the check starts.
+// extraEnv is the environment the server needs on top of the app's.
+//
+// Why a private home: the server is a Unity program that shares its
+// identity (Pugstorm / Core Keeper) with the owner's own game, and it keeps
+// Unity's player settings and Sentry crash-report files in the user's
+// profile (Windows: AppData\LocalLow\Pugstorm\Core Keeper, seen on a real
+// run; Linux: ~/.config/unity3d/Pugstorm/Core Keeper). `-datapath` does not
+// move them and Unity has no launch argument that does. A server hosted for
+// friends must not write into the owner's own game folder, so the server is
+// started with its profile folders pointing into the instance's own folder.
+// Where the program ignores them, the real-server check reports it.
+//
+// Linux also needs Steam's library folder, as the shipped _launch.sh sets
+// it. Linux is only used by the real-server check; it also needs a display
+// (Xvfb), which the check starts.
 func (s *server) extraEnv() []string {
-	if runtime.GOOS != "linux" || s.env.Fake != nil {
+	if s.env.Fake != nil {
 		return nil
 	}
-	return []string{"LD_LIBRARY_PATH=" + filepath.Join(s.env.Dirs.Server, "linux64")}
+	var env []string
+	if home := s.privateHome(); home != "" {
+		switch runtime.GOOS {
+		case "windows":
+			env = append(env,
+				"USERPROFILE="+home,
+				"LOCALAPPDATA="+filepath.Join(home, "AppData", "Local"),
+				"APPDATA="+filepath.Join(home, "AppData", "Roaming"))
+		default:
+			env = append(env,
+				"HOME="+home,
+				"XDG_CONFIG_HOME="+filepath.Join(home, ".config"))
+		}
+	}
+	if runtime.GOOS == "linux" {
+		env = append(env, "LD_LIBRARY_PATH="+filepath.Join(s.env.Dirs.Server, "linux64"))
+	}
+	return env
+}
+
+// privateHome is the instance's own stand-in for the user's profile folder,
+// made when it is first needed ("" when the instance has no folder, as in
+// some unit tests). It sits beside the server, saves and logs, so removing
+// the game removes it too.
+func (s *server) privateHome() string {
+	if s.env.Dirs.Root == "" {
+		return ""
+	}
+	home := filepath.Join(s.env.Dirs.Root, "home")
+	// The folders Unity expects to find under a profile. Making them here
+	// means the program never fails for a missing parent folder.
+	for _, sub := range []string{
+		filepath.Join("AppData", "Local"), filepath.Join("AppData", "LocalLow"),
+		filepath.Join("AppData", "Roaming"), ".config",
+	} {
+		if err := os.MkdirAll(filepath.Join(home, sub), 0o755); err != nil {
+			s.log.Printf("couldn't make the server's private profile folder %s: %v", home, err)
+			return ""
+		}
+	}
+	return home
 }
 
 // gameID is the instance's Game ID, made the first time a world starts

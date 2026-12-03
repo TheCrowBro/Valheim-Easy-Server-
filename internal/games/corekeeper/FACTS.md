@@ -62,12 +62,32 @@ file, and "Departures from the spec" lists each case.
   settings under that name. On Linux it wrote
   `~/.config/unity3d/Pugstorm/Core Keeper/prefs` (window size 1024x768,
   fullscreen mode 1, a session count) and `Sentry/` crash-report files
-  there, outside its data folder, with every `-datapath` run. On Windows
-  Unity keeps the same settings in the registry
-  (`HKCU\Software\Pugstorm\Core Keeper`), shared with the owner's own Core
-  Keeper; not checked on a real PC. Pugstorm's own launcher does the same.
-  The Windows real-server cell records whether
-  `%USERPROFILE%\AppData\LocalLow\Pugstorm\Core Keeper` changes.
+  there, outside its data folder, with every `-datapath` run.
+  **Windows, real run (GitHub windows-latest, run 45935038820, 2026-11-27):**
+  the server wrote only crash-report files into
+  `%USERPROFILE%\AppData\LocalLow\Pugstorm\Core Keeper` (the game's own
+  folder, absent before): `SentryNative\...run\__sentry-breadcrumb1/2`,
+  `__sentry-event`, `metadata`, `settings.dat`, `Sentry\<hash>\.installation`,
+  `.session` and `sentry-unity.lock`. Worlds and the Game ID went to the
+  instance's folders. Unity also keeps player settings in the registry
+  (`HKCU\Software\Pugstorm\Core Keeper`, shared with the owner's game);
+  that is not a folder, no environment variable moves it, and it holds only
+  window settings, so it is left alone.
+- **Settled (unverified on Windows until the next real run): the server is
+  started with a private profile.** No launch argument moves Unity's
+  persistent data path (`-datapath` is the game's own and does not, as the
+  runs above show). The only redirect is the environment: `plan.go` sets
+  `HOME` and `XDG_CONFIG_HOME` on Linux (Unity's path is
+  `$XDG_CONFIG_HOME/unity3d`), and `USERPROFILE`, `LOCALAPPDATA` and
+  `APPDATA` on Windows, all pointing into `<instance>/home`, which is made
+  with `AppData\{Local,LocalLow,Roaming}` and `.config` inside. Whether
+  Windows Unity builds LocalLow from `USERPROFILE` or asks the shell for the
+  known folder (which ignores the environment) was not possible to check
+  here; the real-server check now FAILS if the owner's own folder changes,
+  and logs what the private folder received. If it still changes, the
+  environment can't hold it and the next step is a different answer (for
+  example a separate Windows user or disabling the crash reporter in the
+  game's Sentry options), not more variables.
 
 ### Settled: graphics (spec 5.8, "needs a graphics device")
 

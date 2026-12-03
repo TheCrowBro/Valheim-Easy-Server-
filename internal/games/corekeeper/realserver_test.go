@@ -46,9 +46,11 @@ func TestRealServer(t *testing.T) {
 		}
 	}
 
-	// The server should keep everything in the world's data folder. The
+	// The server must keep everything in the instance's folders. The
 	// owner's own Core Keeper keeps its worlds under the same Pugstorm
-	// folder, so the check records whether the server touches it.
+	// folder, so a server (this check's or a real player's) must never write
+	// there: plan.go starts it with a private profile folder, and this fails
+	// if the program still reaches the real one.
 	own := ownGameFolder()
 	before := snapshot(own)
 	t.Cleanup(func() {
@@ -56,7 +58,7 @@ func TestRealServer(t *testing.T) {
 		if after == before {
 			t.Logf("FACTS: %s (the game's own folder) was not touched", own)
 		} else {
-			t.Logf("FACTS: the server changed %s, the game's own folder:\nbefore:\n%s\nafter:\n%s", own, before, after)
+			t.Errorf("the server changed %s, the game's own folder (plan.go's private profile folder did not hold):\nbefore:\n%s\nafter:\n%s", own, before, after)
 		}
 	})
 
@@ -133,6 +135,11 @@ func TestRealServer(t *testing.T) {
 		if after := modTime(t, world); !after.After(first) {
 			t.Errorf("the stop after a takeover didn't save the world (%v, before %v)", after, first)
 		}
+
+		// Where the server's profile files went instead (the files under
+		// AppData\LocalLow\Pugstorm\Core Keeper, or .config/unity3d, if
+		// the redirect holds).
+		t.Logf("FACTS: the instance's private profile folder holds:\n%s", snapshot(filepath.Join(s.Env().Dirs.Root, "home")))
 	})
 }
 
