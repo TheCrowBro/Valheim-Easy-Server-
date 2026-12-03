@@ -123,8 +123,15 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 		return err
 	}
 	defer unlock()
-	if err := s.ensureSteamCMD(ctx, progress); err != nil {
+	fresh, err := s.ensureSteamCMD(ctx, progress)
+	if err != nil {
 		return err
+	}
+	if fresh {
+		s.warmUp(ctx, progress)
+		if ctx.Err() != nil {
+			return errors.New("cancelled")
+		}
 	}
 	if err := os.MkdirAll(s.InstallDir, 0o755); err != nil {
 		return err
@@ -142,9 +149,14 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 	}
 	args = append(args, "+quit")
 
-	// SteamCMD sometimes needs a second run right after updating itself.
+	// SteamCMD sometimes needs a second run right after updating itself. The
+	// real Windows runs on a fresh folder showed a first run failing with
+	// "Missing configuration" and a second with state 0x202 although the
+	// disk was fine, so there is a third try, but only for failures that
+	// look like that kind of first-run flakiness (see runError.retry): a
+	// full disk or a missing Rosetta won't get better by asking again.
 	var lastErr error
-	for attempt := 1; attempt <= 2; attempt++ {
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
 		progress(Progress{Step: "Connecting to Steam…", Percent: -1})
 		lastErr = s.run(ctx, args, progress)
 		if lastErr == nil || ctx.Err() != nil {
@@ -153,6 +165,9 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 		if s.Output != nil {
 			s.Output(fmt.Sprintf("SteamCMD attempt %d failed: %v", attempt, lastErr))
 		}
+		if attempt == 2 && !worthAThirdTry(lastErr) {
+			break
+		}
 	}
 	if ctx.Err() != nil {
 		return errors.New("cancelled")
@@ -160,10 +175,85 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 	return lastErr
 }
 
-func (s *SteamCMD) ensureSteamCMD(ctx context.Context, progress func(Progress)) error {
-	if _, err := os.Stat(s.exe()); err == nil {
-		return nil
+// maxAttempts is how many times an install runs SteamCMD at most.
+const maxAttempts = 3
+
+// warmUp runs SteamCMD once with nothing to do on a folder that was just
+// unpacked, so its self-update (which can crash or leave a half-made
+// configuration behind) finishes before the real install starts. Whatever
+// happens here is not an error: the install's own retries cover the rest.
+func (s *SteamCMD) warmUp(ctx context.Context, progress func(Progress)) {
+	progress(Progress{Step: "Updating SteamCMD…", Percent: -1})
+	err := s.run(ctx, []string{"+quit"}, progress)
+	if s.Output != nil && ctx.Err() == nil {
+		if err != nil {
+			s.Output(fmt.Sprintf("SteamCMD warm-up run ended with: %v (ignored)", err))
+		} else {
+			s.Output("SteamCMD warm-up run finished.")
+		}
 	}
+}
+
+// runError is a failed SteamCMD run. retry says whether another try might
+// help even after two have failed.
+type runError struct {
+	msg   string
+	retry bool
+}
+
+func (e *runError) Error() string { return e.msg }
+
+func worthAThirdTry(err error) bool {
+	var re *runError
+	return errors.As(err, &re) && re.retry
+}
+
+// selfUpdateCrashExit is the exit status steamcmd.sh reports on macOS and
+// Linux when SteamCMD crashes while updating itself (SIGABRT, 128+6).
+const selfUpdateCrashExit = 134
+
+// freeDisk reads the free space for a folder; tests replace it.
+var freeDisk = platform.FreeDisk
+
+// diskIsShort reports whether the free space under the install folder was
+// really read and is less than the game needs. When it can't be read the
+// answer is false: no guess is made.
+func (s *SteamCMD) diskIsShort() bool {
+	free, ok := freeDisk(s.InstallDir)
+	return ok && float64(free) < s.sizeGB()*(1<<30)
+}
+
+// explain turns the text of a SteamCMD "Error!" line into plain words and
+// says whether trying again might help. State 0x202 is how SteamCMD
+// reports many kinds of unfinished downloads, not only a full disk, so the
+// disk is blamed only when it was checked and really is short.
+func (s *SteamCMD) explain(raw string) (msg string, retry bool) {
+	low := strings.ToLower(raw)
+	switch {
+	case strings.Contains(low, "disk space"):
+		return friendlyError(raw, s.name(), s.sizeGB()), false
+	case strings.Contains(low, "0x202"):
+		if s.diskIsShort() {
+			return friendlyError(raw, s.name(), s.sizeGB()), false
+		}
+		return "The download of the " + s.name() + " server did not finish, even though the app tried again. " +
+			"Check the internet connection and the free disk space, then try again.", true
+	case strings.Contains(low, "missing configuration"):
+		return friendlyError(raw, s.name(), s.sizeGB()), true
+	}
+	return friendlyError(raw, s.name(), s.sizeGB()), false
+}
+
+// ensureSteamCMD downloads SteamCMD when it isn't there yet. fresh says it
+// just did, so it has not updated itself yet.
+func (s *SteamCMD) ensureSteamCMD(ctx context.Context, progress func(Progress)) (fresh bool, err error) {
+	if _, err := os.Stat(s.exe()); err == nil {
+		return false, nil
+	}
+	return true, s.downloadSteamCMD(ctx, progress)
+}
+
+func (s *SteamCMD) downloadSteamCMD(ctx context.Context, progress func(Progress)) error {
 	link, ok := downloads[runtime.GOOS]
 	if !ok {
 		return fmt.Errorf("SteamCMD isn't available for %s", runtime.GOOS)
@@ -280,6 +370,7 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 	var (
 		success  bool
 		failMsg  string
+		retry    bool
 		lastLine string
 		reOK     = successLine(s.appID())
 	)
@@ -287,7 +378,7 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 	sc.Buffer(make([]byte, 64*1024), 1<<20)
 	sc.Split(scanLinesCR)
 	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
+		line := cleanLine(sc.Text())
 		if line == "" {
 			continue
 		}
@@ -302,11 +393,11 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 			// date." instead), so it never changes.
 			progress(Progress{Step: "Server files are up to date.", Percent: 100})
 		case reError.MatchString(line):
-			failMsg = friendlyError(reError.FindStringSubmatch(line)[1], s.name(), s.sizeGB())
+			failMsg, retry = s.explain(reError.FindStringSubmatch(line)[1])
 		case strings.Contains(strings.ToLower(line), "bad cpu type"):
 			// The shell, not SteamCMD, says when a Mac can't run SteamCMD
 			// (Apple silicon without Rosetta), so there's no "Error!".
-			failMsg = friendlyError(line, s.name(), s.sizeGB())
+			failMsg, retry = friendlyError(line, s.name(), s.sizeGB()), false
 		default:
 			if p, ok := parseProgress(line, s.name()); ok {
 				progress(p)
@@ -321,12 +412,32 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 		return nil
 	}
 	if failMsg != "" {
-		return errors.New(failMsg)
+		return &runError{msg: failMsg, retry: retry}
 	}
 	if waitErr != nil {
-		return fmt.Errorf("SteamCMD stopped unexpectedly (%v). Last message: %s", waitErr, lastLine)
+		// A crash while SteamCMD updates itself shows up as exit status 134
+		// on macOS and Linux; the next run starts from the updated copy.
+		var ee *exec.ExitError
+		crashed := errors.As(waitErr, &ee) && ee.ExitCode() == selfUpdateCrashExit
+		return &runError{msg: fmt.Sprintf("SteamCMD stopped unexpectedly (%v). Last message: %s", waitErr, lastLine), retry: crashed}
 	}
-	return fmt.Errorf("SteamCMD finished without confirming the install. Last message: %s", lastLine)
+	return errors.New("SteamCMD finished without confirming the install. Last message: " + lastLine)
+}
+
+// ansiSeq matches the colour and cursor sequences the Linux SteamCMD wraps
+// around its lines (it starts "Success!" with ESC[0m), which would
+// otherwise hide the word from every pattern anchored at the line start.
+var ansiSeq = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
+
+// cleanLine strips colour codes and spaces from one output line. Lines
+// holding macOS's "Missing String for EOSType" noise come back empty: it is
+// printed over and over and means nothing to the owner.
+func cleanLine(raw string) string {
+	line := strings.TrimSpace(ansiSeq.ReplaceAllString(raw, ""))
+	if strings.Contains(line, "Missing String for EOSType") {
+		return ""
+	}
+	return line
 }
 
 // ParseProgress turns one SteamCMD output line into a progress update,

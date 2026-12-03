@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 
+	"valheim-easy-server/internal/platform"
 	"valheim-easy-server/internal/steamcmd/steamcmdtest"
 )
 
@@ -145,7 +146,13 @@ func TestValheimInstallTextsGolden(t *testing.T) {
 		}
 		rec := &recorder{}
 		s := &SteamCMD{Dir: steamDir, InstallDir: filepath.Join(dir, "server"), Output: rec.output}
+		// State 0x202 only means "disk full" when the free space was really
+		// checked and is short, so this case pretends the check found none.
+		if c.name == "disk full" {
+			freeDisk = func(string) (uint64, bool) { return 0, true }
+		}
 		err := s.Install(context.Background(), false, rec.progress)
+		freeDisk = platform.FreeDisk
 		fmt.Fprintf(&out, "== %s ==\n%s", c.name, rec)
 		if err != nil {
 			fmt.Fprintf(&out, "error\t%s\n", err)
