@@ -1,8 +1,8 @@
 // Vintage Story's module for the control panel (games/README.md).
 //
-// - How friends join: since Vintage Story 1.20 a server is invite-only
-//   unless it has a password, and the app has no allow-list screen yet, so
-//   the password is what lets friends in. The card says so, and that
+// - How friends join: the app turns the game's whitelist off and lets
+//   friends in by the password. With no password the server is open to
+//   anyone who has the address, so the card warns about that, and says
 //   every player must own the game.
 // - The Log tab's line styles and the feed icons for its own events
 //   (wrong password, a world that wouldn't load).
@@ -15,9 +15,10 @@ function joinExtras(game) {
   const has = !!(game.join && game.join.password);
   return h('div', { class: `callout ${has ? 'info' : 'warn'}`, 'data-key': 'vs-pass' }, icon('key'),
     h('div', { class: 'body small' },
-      h('p', null, h('strong', null, 'Friends need the password and their own copy of the game. ')),
-      h('p', { class: 'text-2' }, has ? 'Send them the password above: it is the only way in.'
-        : 'This server has no password, so nobody can join it. Set one on the Settings tab.')));
+      h('p', null, h('strong', null, has ? 'Friends need the password and their own copy of the game. '
+        : 'Friends need their own copy of the game. ')),
+      h('p', { class: 'text-2' }, has ? 'Send them the password above.'
+        : 'This server has no password, so anyone who has its address can join. Set a password on the Settings tab to keep strangers out.')));
 }
 
 // Vintage Story's log: "Player Alex left." and "World saved! Saved …".

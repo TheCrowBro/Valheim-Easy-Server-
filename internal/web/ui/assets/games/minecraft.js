@@ -29,8 +29,8 @@ function joinExtras(game) {
   if (!game) return null;
   return h('div', { class: 'callout info', 'data-key': 'mc-allow' }, icon('shieldCheck'),
     h('div', { class: 'body small' },
-      h('p', null, h('strong', null, 'Only people on the allow list can join. ')),
-      h('p', { class: 'text-2' }, 'A friend who is turned away shows up in Activity with an Allow button. You can also add names on the ',
+      h('p', null, h('strong', null, 'When the allow list is on, only people on it can join. ')),
+      h('p', { class: 'text-2' }, 'The app may keep the list off until someone from the internet connects, and you can turn it off in Settings. A friend who is turned away shows up in Activity with an Allow button. You can also add names on the ',
         h('a', { href: playersHash(game) }, 'Players tab'), '.')));
 }
 
