@@ -24,12 +24,12 @@
     "players": [
       {
         "name": "Astrid",
-        "platformId": "Steam_76561198000038147",
+        "platformId": "Steam_76561198000000210",
         "since": "2026-11-27T03:09:19Z"
       },
       {
         "name": "Bjorn",
-        "platformId": "Steam_76561198000052904",
+        "platformId": "Steam_76561198000000211",
         "since": "2026-11-27T03:09:19Z"
       }
     ],
@@ -298,12 +298,12 @@
         "players": [
           {
             "name": "Astrid",
-            "account": "Steam_76561198000038147",
+            "account": "Steam_76561198000000210",
             "since": "2026-11-27T03:09:19Z"
           },
           {
             "name": "Bjorn",
-            "account": "Steam_76561198000052904",
+            "account": "Steam_76561198000000211",
             "since": "2026-11-27T03:09:19Z"
           }
         ],
@@ -397,12 +397,12 @@
         "players": [
           {
             "name": "Alex",
-            "account": "76561198008213605",
+            "account": "76561198000000208",
             "since": "2026-11-27T03:09:27Z"
           },
           {
             "name": "Sam",
-            "account": "76561198067922812",
+            "account": "76561198000000209",
             "since": "2026-11-27T03:09:27Z"
           }
         ],

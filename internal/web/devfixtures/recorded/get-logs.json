@@ -58,12 +58,12 @@
       {
         "seq": 11,
         "time": "2026-11-27T03:09:19Z",
-        "text": "Got connection SteamID 76561198000038147"
+        "text": "Got connection SteamID 76561198000000210"
       },
       {
         "seq": 12,
         "time": "2026-11-27T03:09:19Z",
-        "text": "Got handshake from client 76561198000038147"
+        "text": "Got handshake from client 76561198000000210"
       },
       {
         "seq": 13,
@@ -78,12 +78,12 @@
       {
         "seq": 15,
         "time": "2026-11-27T03:09:19Z",
-        "text": "Got connection SteamID 76561198000052904"
+        "text": "Got connection SteamID 76561198000000211"
       },
       {
         "seq": 16,
         "time": "2026-11-27T03:09:19Z",
-        "text": "Got handshake from client 76561198000052904"
+        "text": "Got handshake from client 76561198000000211"
       },
       {
         "seq": 17,
