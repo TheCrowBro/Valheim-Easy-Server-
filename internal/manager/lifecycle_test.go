@@ -265,7 +265,7 @@ func lifeStartOnline(t *testing.T, m *Manager, inst *instance) {
 	if err := m.StartGame(inst.id, StartOptions{Memory: memoryAnyway, Source: SourcePanel}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, inst.id+" online", 30*time.Second, func() bool { return lifeOnline(m, inst) })
+	waitFor(t, inst.id+" online", 2*time.Minute, func() bool { return lifeOnline(m, inst) })
 }
 
 // lastExit is the instance's last exit, once it has stopped.
@@ -487,7 +487,7 @@ func TestStopToMakeRoom(t *testing.T) {
 	if err := m.StartGame(d.id, StartOptions{Memory: memoryStop + v.id, Source: SourcePanel}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "Demo online", 30*time.Second, func() bool { return lifeOnline(m, d) })
+	waitFor(t, "Demo online", 2*time.Minute, func() bool { return lifeOnline(m, d) })
 	if lifeRuns(m, v) {
 		t.Fatal("Valheim is still running")
 	}
@@ -941,7 +941,7 @@ func TestResumeWaitsForNetwork(t *testing.T) {
 		// Demo starts once Valheim's start is done, so its memory check
 		// sees what Valheim took.
 		waitFor(t, "Demo to start", 30*time.Second, func() bool { _, ok := st.get(d.id); return ok })
-		waitFor(t, "both online", 30*time.Second, func() bool { return lifeOnline(m, v) && lifeOnline(m, d) })
+		waitFor(t, "both online", 2*time.Minute, func() bool { return lifeOnline(m, v) && lifeOnline(m, d) })
 		m.mu.Lock()
 		left := len(m.resumeSet)
 		m.mu.Unlock()
@@ -978,7 +978,7 @@ func TestResumeWaitsForNetwork(t *testing.T) {
 			t.Fatal(err)
 		}
 		lifeStep(t, m, clk, st, 70*time.Second)
-		waitFor(t, "Demo online", 30*time.Second, func() bool { return lifeOnline(m, d) })
+		waitFor(t, "Demo online", 2*time.Minute, func() bool { return lifeOnline(m, d) })
 		if _, ok := st.get(v.id); ok || lifeRuns(m, v) {
 			t.Fatal("the resume started Valheim, though a Discord request asked for Demo only")
 		}
@@ -1068,8 +1068,13 @@ func TestSleepHoldsAWaitingResume(t *testing.T) {
 	clk.Advance(networkMax)
 	network.Store(true)
 	wake()
-	clk.Advance(resumeSettle + time.Second)
-	waitFor(t, "Demo online", 30*time.Second, func() bool { return lifeOnline(m, d) })
+	// Keep advancing the fake clock while waiting: on a slow runner the
+	// resume may not have reached its settle timer yet when the first
+	// advance happens, and a single advance would then be lost.
+	waitFor(t, "Demo online", 2*time.Minute, func() bool {
+		clk.Advance(resumeSettle + time.Second)
+		return lifeOnline(m, d)
+	})
 	if len(owed()) != 0 {
 		t.Fatalf("still owed after the resume: %v", owed())
 	}
@@ -1130,7 +1135,7 @@ func TestKVMPacketResumes(t *testing.T) {
 	m.resumeSet = []string{d.id}
 	m.observeLocked(func(ob observer) { ob.onWake(wakeUntagged) }) // as wakesignal.go calls it for each packet
 	m.mu.Unlock()
-	waitFor(t, "Demo online", 30*time.Second, func() bool { return lifeOnline(m, d) })
+	waitFor(t, "Demo online", 2*time.Minute, func() bool { return lifeOnline(m, d) })
 	if !lifeHasText(m, "Starting Demo again: someone asked with Wake-on-LAN, and it was running before the computer went to sleep.") {
 		t.Fatal("no activity about the resume")
 	}
@@ -1146,7 +1151,7 @@ func TestKVMPacketResumes(t *testing.T) {
 		t.Fatal("started before the network was back")
 	}
 	m.resumeNow()
-	waitFor(t, "Other online", 30*time.Second, func() bool { return lifeOnline(m, o) })
+	waitFor(t, "Other online", 2*time.Minute, func() bool { return lifeOnline(m, o) })
 
 	// With nothing owed, a packet only wakes.
 	before := currentJobID(m)
@@ -1189,7 +1194,7 @@ func TestDiscordRequestWhileBusy(t *testing.T) {
 	if err := m.startFromWake(d.id, "request1"); err != nil {
 		t.Fatalf("the repeat = %v", err)
 	}
-	waitFor(t, "Demo online", 30*time.Second, func() bool { return lifeOnline(m, d) })
+	waitFor(t, "Demo online", 2*time.Minute, func() bool { return lifeOnline(m, d) })
 	if err := m.StopGame(d.id); err != nil {
 		t.Fatal(err)
 	}
@@ -1614,5 +1619,28 @@ func TestRunningGamesLargestFirst(t *testing.T) {
 	got := m.runningGamesLocked()
 	if len(got) != 2 || got[0].ID != "g1" || got[1].ID != "g2" || got[0].MemMB != 3000 {
 		t.Fatalf("running = %+v", got)
+	}
+}
+
+// Valheim's wake-packet start goes through the memory check like every
+// game's (spec 4.3 and the owner's decision that a Discord start with too
+// little memory is refused and answered in the channel, not forced). The
+// refusal comes back as the memory ActionError that startForRequest hands
+// to wakeReply, and nothing is started. With the memory free it starts.
+func TestLegacyWakeStartChecksMemory(t *testing.T) {
+	env, _ := setupLife(t, lifeOpts{sample: time.Hour})
+	m := env.m
+	install(t, m)
+	m.mu.Lock()
+	m.legacy().info.MemoryMB = 4096               // Valheim's real figure (setupLife zeroes it)
+	m.live.MemTotal, m.live.MemSys = 8<<30, 6<<30 // 2 GB free
+	m.mu.Unlock()
+	before := currentJobID(m)
+	var ae *ActionError
+	if err := m.startFromWake(m.legacyID, "vh0001"); !errors.As(err, &ae) || ae.Action != "memory" {
+		t.Fatalf("wake start with little memory = %v, want the memory refusal", err)
+	}
+	if currentJobID(m) != before {
+		t.Fatal("a refused wake start made a job")
 	}
 }

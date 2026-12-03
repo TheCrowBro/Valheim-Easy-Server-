@@ -31,12 +31,13 @@ func errNotInstalled(inst *instance) error {
 // setting is on).
 func (m *Manager) StartServer() error { return m.startGame(m.legacy()) }
 
-// startGame starts an instance's server as a job: R2's start, which
-// StartServer (the old routes, the tray, the legacy game's start-with-app,
-// which never checked memory, and until streams A and WK move them, the
-// resume and the wake packet) still uses. startGameWith
-// (games.go), the R3 path every other start takes (crash restarts too), is
-// the same checks and job with 4.3's memory step between them.
+// startGame starts an instance's server as a job: R2's start, without the
+// memory step. Only StartServer (the old routes and the tray) and the
+// legacy game's start-with-app use it: Valheim's start-with-app has never
+// checked memory, and an installed copy must go on starting the same way.
+// startGameWith (games.go), the R3 path every other start takes (the panel,
+// Discord, the wake packet, the resume, crash restarts), is the same checks
+// and job with 4.3's memory step between them.
 func (m *Manager) startGame(inst *instance) error {
 	if err := m.startChecks(inst); err != nil {
 		return err

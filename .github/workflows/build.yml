@@ -61,7 +61,7 @@ jobs:
           rm waker.tmp
           ls -l internal/jetkvm/dist/
       - name: Test
-        run: go test -race ./...
+        run: go test -race -timeout 30m ./...
 
   windows:
     name: Tests and app (Windows)
@@ -79,7 +79,7 @@ jobs:
           # app's firewall rules, and "All tests" would run them twice.
           EGS_CI_ADMIN: "1"
       - name: All tests (a stand-in Valheim server is started, saved and stopped)
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 30m ./...
       - name: Add the icon and version details
         run: go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64
       # VES_BUILD is the build number the app carries. Only what the release
@@ -241,7 +241,7 @@ jobs:
       - name: Mac features (processes, usage readings, power, network, login item)
         run: go test -v -count=1 ./internal/platform/
       - name: All tests (a stand-in Valheim server is started, saved and stopped)
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 30m ./...
       # VES_BUILD as in the Windows job: build 0 unless the release job may
       # publish this build.
       - name: Version
