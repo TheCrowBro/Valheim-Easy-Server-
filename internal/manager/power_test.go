@@ -43,13 +43,6 @@ func (p *presence) away() {
 	p.cause.Store(int32(platform.WakeByTimer))
 }
 
-// set replaces a setting of the app's for a test.
-func set[T any](t *testing.T, v *T, to T) {
-	old := *v
-	*v = to
-	t.Cleanup(func() { *v = old })
-}
-
 // here: someone is using the computer.
 func (p *presence) here() {
 	p.idle.Store(0)
@@ -329,9 +322,12 @@ func TestLongDarkWakeThenFullWake(t *testing.T) {
 	waitFor(t, "the computer to stay awake", 5*time.Second, func() bool {
 		return hasText(m, "wake", "The computer woke up. It stays awake")
 	})
-	if !hasText(m, "info", "Starting the server again once the network is back") {
-		t.Fatal("the server doesn't start again")
-	}
+	// The "stays awake" note and the resume note are written one after the
+	// other, not together: wait for the second instead of assuming it is
+	// already there (a slower runner, such as Windows CI, showed the gap).
+	waitFor(t, "the server to be started again", 5*time.Second, func() bool {
+		return hasText(m, "info", "Starting the server again once the network is back")
+	})
 }
 
 // A restart owed from an earlier sleep isn't forgotten when the computer
