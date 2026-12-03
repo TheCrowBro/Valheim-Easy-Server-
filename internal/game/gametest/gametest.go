@@ -583,6 +583,20 @@ func (s *Session) Stop() (saved time.Time) {
 			break
 		}
 	}
+	if !stopped && !a.hasEnded() && s.forceStopIsTheEnd(a) {
+		// The game can be stopped only from its console, and a taken-over
+		// app has none (Plan.StopsOnlyFromConsole): the chain ends in the
+		// manager's Force stop question, so the kill is the expected end,
+		// not a failure. Nothing is saved by it, as in the app.
+		s.tlog.Printf("the %s server ignored the whole stop chain (%s), as it does without its console; killed, as the app's Force stop does", s.info.ID, kinds(steps))
+		a.kill()
+		select {
+		case <-a.exited:
+		case <-time.After(killWait):
+			s.t.Fatalf("gametest: the killed %s server was still running %v later\n%s", s.info.ID, killWait, a.exitReport())
+		}
+		stopped = true
+	}
 	if !stopped && !a.hasEnded() {
 		// What each way of looking at the process says, taken before the
 		// kill, so the message tells a server stuck on its way out (its
@@ -602,6 +616,16 @@ func (s *Session) Stop() (saved time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return a.mon.State().LastSave
+}
+
+// forceStopIsTheEnd says whether a stop chain that ends with the server
+// running is how this run is meant to end: the game stops only from its
+// console (Plan.StopsOnlyFromConsole) and this run has none (after a
+// takeover), so the chain's end is the owner's Force stop.
+func (s *Session) forceStopIsTheEnd(a *attachment) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.plan.StopsOnlyFromConsole && a.stdin == nil
 }
 
 // killWait is how long gametest waits for a server it killed to be gone.

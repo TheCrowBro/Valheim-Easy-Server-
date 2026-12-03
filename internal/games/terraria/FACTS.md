@@ -103,8 +103,11 @@ Every "verify" mark of spec 5.3 is settled in section 9.
   never sees a command. Its output stays UTF-8 (the CI run's log reads
   like the Linux one). So on Windows every console line must be written
   as UTF-16LE (`save` = `73 00 61 00 76 00 65 00`, then `0A 00` or
-  `0D 00 0A 00`); the game contract doesn't have a way to say so yet
-  (11).
+  `0D 00 0A 00`). The Windows real-server run of 2026-11-27 (run
+  45935038820) proved it: `save` typed as UTF-8 was never read (no save in
+  15 s), `save` typed as UTF-16LE saved after 200 ms, `exit` typed as
+  UTF-16LE ended the server with code 0, and Ctrl+C was ignored (still
+  running 30 s later). The plan says so with `Plan.ConsoleEncoding` (11).
 - **Microsoft XNA Framework 4.0 Redistributable**:
   `https://download.microsoft.com/download/A/C/2/AC2C903B-E6E8-42C2-9FD7-BEBAC362A930/xnafx40_redist.msi`,
   7,054,848 bytes, SHA-256 `47260420773a20443fb1e38a89b7f39c5237a80a842de598e6c8f7f90a3bbd6d`
@@ -429,7 +432,7 @@ it only gets commands typed that way.
 | version from the banner `Terraria Server v1.4.6.1` (verify its form) | Exactly that line (6). |
 | a real log still has to show the exact join and leave lines with names (2.6) | `Alex has joined.`, `Big Bob has left.` etc. in `testdata/real/` (6). |
 | Terraria on macOS: launched directly with the script's DYLD_LIBRARY_PATH (2.4, verify per game) | The script's content and the program's rpath and library loading (3); it starts and runs that way on a real Intel Mac (CI run, 3 and 11). |
-| SaveLine `save` (2.11) | `save` saves without stopping and prints the save lines (6), on Linux and the Mac. On Windows only when typed as UTF-16 (3, 11). |
+| SaveLine `save` (2.11) | `save` saves without stopping and prints the save lines (6), on Linux and the Mac. On Windows only when typed as UTF-16 (3, 11): the Plan sets `ConsoleEncoding` "utf-16le" there. |
 | saves every 10 minutes and when the last player leaves (2.11, Say text) | Seen in real runs and in the changelog (6). |
 | Ctrl+C after a takeover (2.11) | Mac and Linux: ends at once, no save, and the world from the last save loads again (6; CI run on the Mac). Windows: doesn't end it at all (3); only Force stop does (10, 11). |
 
@@ -466,6 +469,29 @@ it only gets commands typed that way.
   stop it in time, so the text doesn't claim the app restarted.) The Mac
   (and the stand-in, in fake mode, on every system) keep the spec's
   minute and text.
+
+- **`Plan.ConsoleEncoding` and `Plan.StopsOnlyFromConsole`, on Windows
+  only**: the real Windows server reads its console as UTF-16LE (3), so
+  the Plan says `ConsoleEncoding: "utf-16le"` and the app (the save line
+  before it exits, the `exit` stop step) and gametest type every line in
+  it. The Mac and Linux servers read UTF-8 and get `""`. The same Plan
+  sets `StopsOnlyFromConsole`: the Windows server ignores Ctrl+C, so after
+  an app restart nothing but Force stop ends it, and the manager counts the
+  game as "in use" for as long as it runs: an automatic update waits (the
+  owner's call, decisions.md), and a manual update shows its warning. The
+  game stops by itself after an hour with nobody on. The stop chain is
+  unchanged: `exit` (UTF-16LE on Windows), then the Ctrl+C step, which on
+  Windows waits 15 s and says to use Force stop, the last resort. gametest
+  treats the kill that ends such a chain after a takeover as the expected
+  Force stop, not a failure.
+- **The stand-in acts like the Windows server when started with the
+  environment variable `FAKESERVER_TERRARIA=windows`** (the app and
+  gametest pass their own environment on, so setting it in a test is
+  enough): it reads only UTF-16LE lines and ignores Ctrl+C, and in the
+  adapter, in fake mode only, the variable gives the Plan the two Windows
+  fields and the 15 s stop chain. This is how the Windows path runs on
+  Linux (`TestConformanceWindowsConsole`). Without it the stand-in is the
+  Mac and Linux server, on every system.
 
 ## 11. The real-server check on Windows and macOS
 
@@ -514,22 +540,38 @@ it got to.
   Windows and macOS (5). gametest (stream RS-harness) needs to open
   0.0.0.0:N ("tcp4"/"udp4") too, or trust `platform.PortInUse` where it
   works.
-- **No "saved" on Windows** needs the game contract to say what encoding a
-  console game reads (3), so that the manager and gametest type
-  `save`/`exit` as UTF-16LE for Terraria on Windows. The adapter can't
-  say it with today's contract: a "console" step's `Line` and
-  `Plan.SaveLine` are typed as their bytes plus a line feed. Until then
-  the app can't save or stop the Windows server through its console
-  either: a stop would wait 3 minutes on `exit`, then on Ctrl+C, and end
-  at Force stop.
+- **No "saved" on Windows** was the game contract not saying what encoding
+  a console game reads (3). Fixed on mg/g-fix-terraria-encoding:
+  `Plan.ConsoleEncoding` "utf-16le" for the Windows server, honoured by
+  the manager's console writes and by gametest (10).
 - **After a takeover on Windows** nothing but Force stop ends the server
-  (3), so once the console works, conformance's and "console, takeover and
-  Ctrl+C"'s takeover stops will still fail there (gametest kills it and
-  says the chain ended with the server running). Keeping the console
-  across an app restart on Windows, or accepting Force stop there, is the
-  lead's decision.
+  (3). The lead decided to accept that (10): gametest now treats the kill
+  that ends the chain after a takeover as the expected Force stop when the
+  Plan says `StopsOnlyFromConsole`.
 
-### What the next run should show
+### What the next real Windows run should show (after the encoding fix)
+
+On `windows-latest`, with the contract, manager and gametest typing
+UTF-16LE:
+
+- Conformance gets past the save line: `save` typed through gametest saves
+  (a "saved" event within a second or two), the stop chain's `exit` ends the
+  server with code 0 and the world file changes, and the second start loads
+  the world. After the takeover the stop log shows the console step as
+  `no console`, then the Ctrl+C step waiting its 15 s, then gametest's note
+  "ignored the whole stop chain ... killed, as the app's Force stop does";
+  that is a pass. Conformance should now fail only on the port check
+  (see above) until gametest's port check is fixed.
+- "console, takeover and Ctrl+C": `save` and `exit` work, the takeover stop
+  ends with the kill, and the world loads again.
+- "Windows console": the FACTS line now reads `"save" typed through
+  gametest saved after <ms>: console lines reach the Windows server in its
+  own encoding` instead of the UTF-8 / UTF-16LE pair; `Ctrl+C (<nil>): the
+  Windows server still runs 30 s later` and `"exit" typed as gametest types
+  it ended the Windows server with code 0` stay, the world file newer.
+- macOS: unchanged (UTF-8, Ctrl+C ends it).
+
+### What the run before that showed it would
 
 With only this adapter's changes (no contract or gametest change yet):
 

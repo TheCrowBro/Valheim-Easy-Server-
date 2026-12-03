@@ -41,10 +41,13 @@ import (
 //
 // It acts like the Mac and Linux servers on every system, Windows
 // included: it reads its console as UTF-8 and ends on Ctrl+C. The real
-// Windows server reads its console as UTF-16 and ignores Ctrl+C
-// (FACTS.md, 3); copying that here would fail every Windows test of the
-// app until the game contract can say which encoding a console game
-// reads, so that waits for the contract change.
+// Windows server reads its console as UTF-16LE and ignores Ctrl+C
+// (FACTS.md, 3). Started with the environment variable
+// FAKESERVER_TERRARIA=windows (the adapter sets nothing itself: the app and
+// gametest pass their own environment on) it reads UTF-16LE lines only, so
+// tests on Linux can run the path the game contract's ConsoleEncoding
+// exists for. In that mode it ignores Ctrl+C too, as the Windows server does,
+// so a taken-over copy of the app (no console) can only Force stop it.
 //
 // Script verbs: join and leave (with the "is connecting..." line before a
 // join), deny (a wrong password), badversion (an older client), save, and
@@ -62,6 +65,11 @@ func init() {
 		Run: runTerraria,
 	})
 }
+
+// windowsModeEnv names the environment variable that makes the stand-in read
+// its console as the real Windows server does. The Terraria adapter reads
+// the same variable, in fake mode only, to put ConsoleEncoding in its Plan.
+const windowsModeEnv = "FAKESERVER_TERRARIA"
 
 type terraria struct {
 	s        *Server
@@ -119,8 +127,16 @@ func runTerraria(s *Server) {
 	// on without it when it is taken.
 	s.ListenUDP(t.port)
 
+	if os.Getenv(windowsModeEnv) == "windows" {
+		s.ConsoleUTF16LE()
+	}
 	s.OnCommand(t.command)
 	s.OnStop(func() {
+		if os.Getenv(windowsModeEnv) == "windows" {
+			// The real Windows server's console handler answers Ctrl+C
+			// itself and carries on (FACTS.md, 3).
+			return
+		}
 		// Ctrl+C: the real server ends at once, saving nothing.
 		code := 130
 		if runtime.GOOS == "windows" {

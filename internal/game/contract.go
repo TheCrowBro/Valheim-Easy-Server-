@@ -281,17 +281,28 @@ type PlanRequest struct {
 // Plan is how to run the server this time. The adapter has already written
 // its config files when it returns one.
 type Plan struct {
-	Exe         string
-	Args        []string
-	Dir         string
-	Env         []string // KEY=VALUE, added to the app's environment
-	Output      Output
-	LogPath     string
-	Console     bool          // the app keeps a pipe to the game's stdin for console stop/save lines (2.11)
-	SaveLine    string        // Console games: the line that saves without stopping, sent before the app exits ("save")
-	ReadyWait   time.Duration // how long a start waits for "online" before the fallback; the manager adds 5 min (4.3)
-	Fingerprint string
-	Record      Record // fields to keep in the run record: Server, Port, Password, Secrets, Extra (Played is the manager's, below)
+	Exe      string
+	Args     []string
+	Dir      string
+	Env      []string // KEY=VALUE, added to the app's environment
+	Output   Output
+	LogPath  string
+	Console  bool   // the app keeps a pipe to the game's stdin for console stop/save lines (2.11)
+	SaveLine string // Console games: the line that saves without stopping, sent before the app exits ("save")
+	// ConsoleEncoding is how the game reads the lines typed on its console: ""
+	// for UTF-8 (the default, and what every game but one reads) or
+	// ConsoleUTF16LE. Every place that types a line (the save line, "console"
+	// stop steps, gametest) writes it through ConsoleLine, so a game that
+	// reads UTF-16 isn't sent bytes it can't read.
+	ConsoleEncoding string
+	// StopsOnlyFromConsole: the game can be stopped only by a line on its console,
+	// because it ignores Ctrl+C. After an app restart the console is gone, so only
+	// Force stop ends it; the manager then counts it as "in use" for as long as it
+	// runs, so an automatic update waits (decisions.md, Terraria on Windows).
+	StopsOnlyFromConsole bool
+	ReadyWait            time.Duration // how long a start waits for "online" before the fallback; the manager adds 5 min (4.3)
+	Fingerprint          string
+	Record               Record // fields to keep in the run record: Server, Port, Password, Secrets, Extra (Played is the manager's, below)
 }
 
 // ---- while it runs ----
