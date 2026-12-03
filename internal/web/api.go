@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"valheim-easy-server/internal/config"
+	"valheim-easy-server/internal/game"
 	"valheim-easy-server/internal/manager"
 	"valheim-easy-server/internal/platform"
 	"valheim-easy-server/internal/stats"
@@ -23,65 +24,103 @@ import (
 
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
-	a := mux.HandleFunc
-
-	a("GET /{$}", s.index)
+	mux.HandleFunc("GET /{$}", s.index)
 	mux.Handle("GET /assets/", s.static())
+	for _, rt := range s.apiRoutes() {
+		mux.HandleFunc(rt.pattern, rt.handler)
+	}
+	return Protect(mux)
+}
 
-	a("GET /api/status", s.status)
-	a("POST /api/server/start", s.act(func(r *http.Request) error { return s.m.StartServer() }))
-	a("POST /api/server/stop", s.act(func(r *http.Request) error { return s.m.StopServer() }))
-	a("POST /api/server/restart", s.act(func(r *http.Request) error { return s.m.RestartServer() }))
-	a("POST /api/server/force-stop", s.act(func(r *http.Request) error { return s.m.ForceStop() }))
-	a("POST /api/server/install", s.install)
-	a("POST /api/job/cancel", s.act(func(r *http.Request) error { return s.m.CancelJob() }))
-	a("POST /api/power/hibernate", s.act(func(r *http.Request) error { return s.m.Hibernate("") }))
-	a("POST /api/power/keep-awake", s.act(func(r *http.Request) error { s.m.KeepAwake(); return nil }))
-	a("POST /api/power/enable-hibernate", s.act(func(r *http.Request) error { return s.m.EnableHibernation() }))
-	a("POST /api/power/enable-wake-on-lan", s.act(func(r *http.Request) error { return s.m.EnableWakeOnLAN() }))
+// Protect wraps the panel's routes in what keeps other websites out
+// (guard) and the security headers every answer carries. The app's own
+// routes go through it, and so does internal/web/devfixtures, the
+// development stand-in that answers the panel from recorded answers, so a
+// panel page that the app would refuse (a change without the X-VES
+// header, say) is refused there too.
+func Protect(h http.Handler) http.Handler { return securityHeaders(guard(h)) }
 
-	a("GET /api/worlds", s.worlds)
-	a("POST /api/worlds/select", s.selectWorld)
-	a("POST /api/worlds/create", s.createWorld)
-	a("POST /api/worlds/options", s.worldOptions)
-	a("POST /api/worlds/mods", s.worldMods)
-	a("POST /api/worlds/rename", s.renameWorld)
-	a("POST /api/worlds/delete", s.worldAction(func(name, _ string) error { return s.m.DeleteWorld(name) }))
-	a("POST /api/worlds/backup", s.worldAction(func(name, _ string) error { return s.m.BackupWorld(name) }))
-	a("POST /api/worlds/restore", s.worldAction(func(name, id string) error { return s.m.RestoreWorld(name, id) }))
-	a("GET /api/worlds/download", s.downloadWorld)
-	a("GET /api/worlds/backup-download", s.downloadBackup)
-	a("POST /api/uploads", s.newUpload)
-	a("POST /api/uploads/{id}/files", s.uploadFiles)
-	a("POST /api/uploads/{id}/scan", s.scanUpload)
-	a("POST /api/uploads/{id}/import", s.importUpload)
-	a("DELETE /api/uploads/{id}", s.discardUpload)
-	a("GET /api/local-worlds", s.localWorlds)
-	a("POST /api/local-worlds/import", s.importLocal)
+// apiRoutes are every route under /api/: the old panel's, then the new
+// panel's (gameroutes.go and approutes.go). They are all under /api/, so
+// guard checks each of them the same way.
+func (s *Server) apiRoutes() []route {
+	return append(s.oldRoutes(), s.newRoutes()...)
+}
 
-	a("GET /api/settings", s.getSettings)
-	a("POST /api/settings", s.saveSettings)
-	a("POST /api/discord/test", s.testDiscord)
-	a("GET /api/jetkvm", s.jetkvm)
-	a("POST /api/jetkvm/install", s.installWaker)
-	a("POST /api/jetkvm/remove", s.removeWaker)
-	a("POST /api/jetkvm/post", s.postWakerLink)
-	a("POST /api/app/update", s.updateApp)
-	a("GET /api/lists", s.getLists)
-	a("POST /api/lists", s.saveList)
-	a("GET /api/players", s.players)
-	a("GET /api/records", s.records)
+// Patterns are the ServeMux patterns of every API route ("GET
+// /api/status", "POST /api/games/{id}/start", ...). internal/web/devfixtures
+// answers exactly these, so a panel page that asks for a route the app
+// doesn't have fails there as it would in the app, and its tests check
+// that it has a recorded answer for every one the panel reads.
+func Patterns() []string {
+	// The handlers are only listed, never called, so no manager is needed.
+	var s Server
+	var out []string
+	for _, rt := range s.apiRoutes() {
+		out = append(out, rt.pattern)
+	}
+	return out
+}
 
-	a("GET /api/stats", s.stats)
-	a("POST /api/stats/reset", s.act(func(r *http.Request) error { s.m.ResetStats(); return nil }))
-	a("GET /api/logs", s.logs)
-	a("GET /api/logs/download", s.downloadLog)
+// oldRoutes are the routes of the old panel (bed004b's api.go, which an
+// open page keeps calling across an update), each for the legacy game.
+// They answer exactly as they always have (TestLegacyRoutes).
+func (s *Server) oldRoutes() []route {
+	return []route{
+		{"GET /api/status", s.status},
+		{"POST /api/server/start", s.act(func(r *http.Request) error { return s.m.StartServer() })},
+		{"POST /api/server/stop", s.act(func(r *http.Request) error { return s.m.StopServer() })},
+		{"POST /api/server/restart", s.act(func(r *http.Request) error { return s.m.RestartServer() })},
+		{"POST /api/server/force-stop", s.act(func(r *http.Request) error { return s.m.ForceStop() })},
+		{"POST /api/server/install", s.install},
+		{"POST /api/job/cancel", s.act(func(r *http.Request) error { return s.m.CancelJob() })},
+		{"POST /api/power/hibernate", s.act(func(r *http.Request) error { return s.m.Hibernate("") })},
+		{"POST /api/power/keep-awake", s.act(func(r *http.Request) error { s.m.KeepAwake(); return nil })},
+		{"POST /api/power/enable-hibernate", s.act(func(r *http.Request) error { return s.m.EnableHibernation() })},
+		{"POST /api/power/enable-wake-on-lan", s.act(func(r *http.Request) error { return s.m.EnableWakeOnLAN() })},
 
-	a("POST /api/system/firewall", s.act(func(r *http.Request) error { return s.m.FixFirewall() }))
-	a("POST /api/system/open-folder", s.openFolder)
-	a("POST /api/system/launch-on-login", s.launchOnLogin)
-	a("POST /api/system/quit", s.quitApp)
-	return securityHeaders(guard(mux))
+		{"GET /api/worlds", s.worlds},
+		{"POST /api/worlds/select", s.selectWorld},
+		{"POST /api/worlds/create", s.createWorld},
+		{"POST /api/worlds/options", s.worldOptions},
+		{"POST /api/worlds/mods", s.worldMods},
+		{"POST /api/worlds/rename", s.renameWorld},
+		{"POST /api/worlds/delete", s.worldAction(func(name, _ string) error { return s.m.DeleteWorld(name) })},
+		{"POST /api/worlds/backup", s.worldAction(func(name, _ string) error { return s.m.BackupWorld(name) })},
+		{"POST /api/worlds/restore", s.worldAction(func(name, id string) error { return s.m.RestoreWorld(name, id) })},
+		{"GET /api/worlds/download", s.downloadWorld},
+		{"GET /api/worlds/backup-download", s.downloadBackup},
+		{"POST /api/uploads", s.newUpload},
+		{"POST /api/uploads/{id}/files", s.uploadFiles},
+		{"POST /api/uploads/{id}/scan", s.scanUpload},
+		{"POST /api/uploads/{id}/import", s.importUpload},
+		{"DELETE /api/uploads/{id}", s.discardUpload},
+		{"GET /api/local-worlds", s.localWorlds},
+		{"POST /api/local-worlds/import", s.importLocal},
+
+		{"GET /api/settings", s.getSettings},
+		{"POST /api/settings", s.saveSettings},
+		{"POST /api/discord/test", s.testDiscord},
+		{"GET /api/jetkvm", s.jetkvm},
+		{"POST /api/jetkvm/install", s.installWaker},
+		{"POST /api/jetkvm/remove", s.removeWaker},
+		{"POST /api/jetkvm/post", s.postWakerLink},
+		{"POST /api/app/update", s.updateApp},
+		{"GET /api/lists", s.getLists},
+		{"POST /api/lists", s.saveList},
+		{"GET /api/players", s.players},
+		{"GET /api/records", s.records},
+
+		{"GET /api/stats", s.stats},
+		{"POST /api/stats/reset", s.act(func(r *http.Request) error { s.m.ResetStats(); return nil })},
+		{"GET /api/logs", s.logs},
+		{"GET /api/logs/download", s.downloadLog},
+
+		{"POST /api/system/firewall", s.act(func(r *http.Request) error { return s.m.FixFirewall() })},
+		{"POST /api/system/open-folder", s.openFolder},
+		{"POST /api/system/launch-on-login", s.launchOnLogin},
+		{"POST /api/system/quit", s.quitApp},
+	}
 }
 
 // --- helpers ------------------------------------------------------------
@@ -97,9 +136,12 @@ func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]any{"error": msg})
 }
 
-// fail turns an error into a response the panel can show.
+// fail turns an error into a response the panel can show:
+// {error, fields?, action?, data?} (spec 6.2), with 409 when another job
+// is in the way and 400 otherwise.
 func fail(w http.ResponseWriter, err error) {
 	var fe config.FieldErrors
+	var gfe game.FieldErrors
 	var ae *manager.ActionError
 	var be *manager.BusyError
 	switch {
@@ -109,8 +151,21 @@ func fail(w http.ResponseWriter, err error) {
 		// have no settings to highlight, and some fields, such as the
 		// world name, have no box on the Settings page either.
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": fe.Error(), "fields": fe})
+	case errors.As(err, &gfe):
+		// The same for the new routes, whose keys also say the scope
+		// ("server.password", "newWorld.seed"), so one form can hold the
+		// fields of several scopes.
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": gfe.Error(), "fields": gfe})
 	case errors.As(err, &ae):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": ae.Msg, "action": ae.Action})
+		body := map[string]any{"error": ae.Msg, "action": ae.Action}
+		if ae.Data != nil {
+			// What the next step needs, such as the running games a
+			// memory warning offers to stop (manager.MemoryShort). It is
+			// only written when there is some, so the old routes' answers
+			// keep exactly the keys they had.
+			body["data"] = ae.Data
+		}
+		writeJSON(w, http.StatusBadRequest, body)
 	case errors.As(err, &be):
 		writeErr(w, http.StatusConflict, be.Error())
 	default:
@@ -297,6 +352,12 @@ func (s *Server) downloadWorld(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path, filename, err := s.m.PrepareDownload(name)
+	sendWorldZip(w, r, path, filename, err)
+}
+
+// sendWorldZip sends the zip a world download was packed into (or the
+// error that stopped it), then deletes it: it was made only for this.
+func sendWorldZip(w http.ResponseWriter, r *http.Request, path, filename string, err error) {
 	if err != nil {
 		fail(w, err)
 		return
@@ -323,8 +384,14 @@ func (s *Server) downloadBackup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
+	s.sendBackup(w, name, id, func(out io.Writer) error { return s.m.ExportBackup(out, name, id) })
+}
+
+// sendBackup sends one of a world's backups as a zip, written by export as
+// it is read.
+func (s *Server) sendBackup(w http.ResponseWriter, name, id string, export func(io.Writer) error) {
 	out := &lazyAttachment{w: w, name: name + " backup.zip"}
-	if err := s.m.ExportBackup(out, name, id); err != nil {
+	if err := export(out); err != nil {
 		if !out.started {
 			fail(w, err) // e.g. the backup was deleted: say so, not an empty zip
 			return
@@ -367,7 +434,13 @@ func (s *Server) newUpload(w http.ResponseWriter, r *http.Request) {
 // disk so even large worlds don't need much memory. The file name may
 // include folders (when a whole world folder was chosen).
 func (s *Server) uploadFiles(w http.ResponseWriter, r *http.Request) {
-	u, err := s.m.Upload(r.PathValue("id"))
+	receiveFiles(w, r, func() (*worlds.Upload, error) { return s.m.Upload(r.PathValue("id")) })
+}
+
+// receiveFiles streams the request's files into the upload that find
+// returns (the legacy game's, or one game's on the new routes).
+func receiveFiles(w http.ResponseWriter, r *http.Request, find func() (*worlds.Upload, error)) {
+	u, err := find()
 	if err != nil {
 		fail(w, err)
 		return
@@ -516,15 +589,19 @@ func (s *Server) updateApp(w http.ResponseWriter, r *http.Request) {
 }
 
 // testDiscord posts a test message with the webhook link from the form.
+// The old panel sends only {webhook}, which is tested as today's main
+// channel; the new one may add the instance whose channel it is, so the
+// message is worded for that game.
 func (s *Server) testDiscord(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Webhook string `json:"webhook"`
+		Game    string `json:"game"`
 	}
 	if err := readJSON(r, &body); err != nil {
 		fail(w, err)
 		return
 	}
-	if err := s.m.TestDiscord(body.Webhook); err != nil {
+	if err := s.m.TestGameDiscord(body.Webhook, body.Game); err != nil {
 		fail(w, err)
 		return
 	}
@@ -649,12 +726,25 @@ var ranges = map[string]time.Duration{
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
+	d := statsRange(r)
+	now := time.Now()
+	s.writeStats(w, now, d, s.m.History(now.Add(-d)), s.m.ByPlayers())
+}
+
+// statsRange is the time a Stats page asks about: ?range= 15m, 1h, 6h or
+// 24h; an hour when it says none of those.
+func statsRange(r *http.Request) time.Duration {
 	d, okRange := ranges[r.URL.Query().Get("range")]
 	if !okRange {
 		d = time.Hour
 	}
-	now := time.Now()
-	raw := s.m.History(now.Add(-d))
+	return d
+}
+
+// writeStats answers a Stats page: the readings of the last d before now
+// (at most 360 of them, for the charts), how long the server ran in that
+// time, its usage by the number of players on, and this computer.
+func (s *Server) writeStats(w http.ResponseWriter, now time.Time, d time.Duration, raw []stats.Sample, byPlayers stats.Summary) {
 	samples := stats.Downsample(raw, 360)
 	if samples == nil {
 		samples = []stats.Sample{}
@@ -663,7 +753,7 @@ func (s *Server) stats(w http.ResponseWriter, r *http.Request) {
 		"samples":        samples,
 		"runningSeconds": runningSeconds(raw, now),
 		"rangeSeconds":   d.Seconds(),
-		"byPlayers":      s.m.ByPlayers(),
+		"byPlayers":      byPlayers,
 		"machine":        s.m.Machine(),
 	})
 }
@@ -698,6 +788,12 @@ func runningSeconds(samples []stats.Sample, now time.Time) float64 {
 func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 	after, _ := strconv.ParseInt(r.URL.Query().Get("after"), 10, 64)
 	lines, last := s.m.Logs(after, 1000)
+	writeLogs(w, lines, last)
+}
+
+// writeLogs answers a Log page: the lines after the one it last had, and
+// the number of the last one, which it asks after next time.
+func writeLogs(w http.ResponseWriter, lines []manager.LogLine, last int64) {
 	if lines == nil {
 		lines = []manager.LogLine{}
 	}
@@ -705,7 +801,11 @@ func (s *Server) logs(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) downloadLog(w http.ResponseWriter, r *http.Request) {
-	path := s.m.CurrentLogPath()
+	sendLog(w, s.m.CurrentLogPath())
+}
+
+// sendLog sends a server's log file as a download.
+func sendLog(w http.ResponseWriter, path string) {
 	f, err := os.Open(path)
 	if path == "" || err != nil {
 		writeErr(w, http.StatusNotFound, "There's no server log yet.")
