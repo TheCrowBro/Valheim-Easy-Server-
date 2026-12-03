@@ -51,36 +51,17 @@ type Status struct {
 	Now          time.Time             `json:"now"`
 
 	// New in R2 (spec 4.9); the old panel ignores them.
-	Games []GameStatus `json:"games"` // every game this build runs (Valheim only in R2)
+	Games []GameStatus `json:"games"` // every game this build runs (Valheim only in R2); status_games.go
 	Jobs  []Job        `json:"jobs"`  // every unfinished job and each slot's last finished one
-}
 
-// GameStatus is one game's instance, for the new panel (spec 4.9). R2 has
-// only the legacy game; R3 adds the rest of 4.9's fields.
-type GameStatus struct {
-	ID           string        `json:"id"`
-	Game         string        `json:"game"`
-	Name         string        `json:"name"`
-	Short        string        `json:"short"`
-	Letter       string        `json:"letter"`
-	Color        string        `json:"color"`
-	Stage        game.Stage    `json:"stage"`
-	ServerName   string        `json:"serverName"`
-	Foreign      string        `json:"foreign"`
-	State        State         `json:"state"`
-	Installed    bool          `json:"installed"`
-	Build        *game.Build   `json:"build,omitempty"`
-	World        string        `json:"world"`
-	RunningWorld string        `json:"runningWorld"`
-	Players      []game.Player `json:"players"`
-	Count        int           `json:"count"`
-	MaxPlayers   int           `json:"maxPlayers"`
-	Presence     game.Presence `json:"presence"`
-	Join         game.Join     `json:"join"`
-	Job          *Job          `json:"job"`
-	LastExit     *ExitInfo     `json:"lastExit"`
-	NeedsRestart bool          `json:"needsRestart"`
-	NeedMB       int           `json:"needMB"`
+	// New in R3 (spec 4.9), filled in by gamesStatusLocked (status_games.go);
+	// the old panel ignores them.
+	Stars    []string      `json:"stars"`    // the starred instances
+	Sidebar  SidebarStatus `json:"sidebar"`  // which sidebar lists are open
+	Online   int           `json:"online"`   // games online
+	Playing  int           `json:"playing"`  // people playing, in every game
+	Router   *RouterStatus `json:"router"`   // null until router.go has looked
+	SafeMode string        `json:"safeMode"` // why only the legacy game runs; "" normally
 }
 
 // PlayerView is a player in the dashboard list.
@@ -155,9 +136,15 @@ type checkCache struct {
 // its program and build, as it always did.
 func (m *Manager) Status() Status {
 	acts := m.activity.last(40)
-	lan := lanIPs()
+	m.mu.Lock()
+	fresh := m.lanAt.IsZero()
+	m.mu.Unlock()
+	if fresh {
+		m.refreshLAN() // only before the checks loop has run (spec 4.8)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	lan := append([]string{}, m.lan...)
 	s := m.settings
 	inst := m.legacy()
 	st := Status{
@@ -271,26 +258,14 @@ func (m *Manager) Status() Status {
 			st.Warnings = append(st.Warnings, "The drive with the worlds is almost full. "+inst.short()+" stops saving when it runs out of space: free up some room.")
 		}
 	}
-	if errs := inst.srv.Validate(saved, ""); errs != nil {
+	if errs := inst.srv.Validate(saved, ""); len(errs) > 0 {
 		st.Warnings = append(st.Warnings, "Some settings need fixing before the server can start: "+errs.Error())
 	}
 	st.Warnings = append(st.Warnings, m.foreignWarningsLocked()...)
-	gs := GameStatus{ID: inst.id, Game: inst.info.ID, Name: inst.info.Name, Short: inst.info.Short,
-		Letter: inst.info.Letter, Color: inst.info.Color, Stage: inst.info.Stage, ServerName: st.ServerName,
-		State: st.State, Installed: st.Installed, World: st.World, RunningWorld: st.RunningWorld,
-		Players: []game.Player{}, MaxPlayers: inst.info.MaxPlayers, Presence: inst.info.Presence, Join: j,
-		Job: inst.job, LastExit: inst.lastExit, NeedsRestart: st.NeedsRestart, NeedMB: inst.info.MemoryMB}
-	if hasBuild {
-		gs.Build = &build
-	}
-	if runState != nil {
-		gs.Players, gs.Count = runState.Players, runState.Count
-	}
-	if gs.Job != nil {
-		c := *gs.Job
-		gs.Job = &c
-	}
-	st.Games = []GameStatus{gs}
+	// The new panel's part, with what was worked out above for the legacy
+	// game, so its adapter isn't asked twice.
+	m.gamesStatusLocked(&st, lan, gameView{saved: saved, state: st.State, installed: st.Installed,
+		build: build, hasBuild: hasBuild, runState: runState, rec: rec, join: j, needsRestart: st.NeedsRestart})
 	return st
 }
 
@@ -307,6 +282,20 @@ func (m *Manager) jobsLocked() []Job {
 	})
 	return out
 }
+
+// refreshLAN reads this computer's LAN addresses into the cache Status
+// uses (spec 4.8): reading them means one system call per network adapter
+// (on Windows, GetAdaptersAddresses), too slow for every Status. The checks
+// loop refreshes it every minute and after a wake.
+func (m *Manager) refreshLAN() {
+	lan := lanAddrs()
+	m.mu.Lock()
+	m.lan, m.lanAt = lan, time.Now()
+	m.mu.Unlock()
+}
+
+// lanAddrs is lanIPs; the quickness tests count its calls.
+var lanAddrs = lanIPs
 
 // lanIPs lists this computer's local network addresses (IPv4), for how
 // friends at home join.
@@ -375,11 +364,20 @@ func fetchPublicIP() string {
 	return ip
 }
 
-// checksLoop refreshes slower checks (firewall, disk space, hibernation).
+// checksLoop refreshes slower checks (firewall, disk space, hibernation),
+// what Status shows of each other game without touching its disk (spec
+// 4.8), and the LAN addresses. A long gap between two of its rounds means
+// the computer slept: its network and addresses may have changed, so it
+// looks again at once.
 func (m *Manager) checksLoop() {
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
+	last := time.Now()
 	for {
+		if gap := time.Now().Round(0).Sub(last.Round(0)); gap > time.Minute {
+			m.RefreshChecks() // woke up (or the clock moved): everything again
+		}
+		last = time.Now()
 		inst := m.legacy()
 		m.mu.Lock()
 		due := time.Since(m.checks.at) > time.Minute
@@ -398,7 +396,10 @@ func (m *Manager) checksLoop() {
 			m.mu.Lock()
 			m.checks = c
 			m.mu.Unlock()
-			m.scanForeign() // other games' servers: still running?
+			m.refreshLAN()
+			m.eachInstance(m.refreshCache) // the other games: installed, build, disk
+			m.checkGameFirewalls()         // and their firewall rules (stream A's firewall.go)
+			m.scanForeign()                // other games' servers: still running?
 		}
 		select {
 		case <-m.ctx.Done():
@@ -421,16 +422,6 @@ func (m *Manager) recheckSoon() {
 	for _, d := range []time.Duration{0, 5 * time.Second, 15 * time.Second, 30 * time.Second} {
 		time.AfterFunc(d, m.RefreshChecks)
 	}
-}
-
-// FixFirewall adds the firewall rules (asks for admin permission).
-func (m *Manager) FixFirewall() error {
-	m.mu.Lock()
-	exe, wake := m.legacy().srv.Program(), m.settings.DiscordWake
-	m.mu.Unlock()
-	err := platform.FixFirewall(exe, m.opt.AppExe, wake)
-	m.recheckSoon()
-	return err
 }
 
 // SetLaunchOnLogin adds or removes the app from Windows startup.

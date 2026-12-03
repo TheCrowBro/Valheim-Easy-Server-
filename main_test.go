@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -111,20 +110,23 @@ func TestStartUpdatedGoesBack(t *testing.T) {
 	}
 }
 
-// fakeStopper is a server that may be busy with a job for a while.
+// fakeStopper is a set of games, one of which may be busy with a job for a
+// while.
 type fakeStopper struct {
 	mu       sync.Mutex
 	state    manager.State
-	job      *manager.Job // in progress
+	job      *manager.Job // in progress, on the game "g"
 	busyFor  int          // how many more stop requests find the job still running
 	updating bool         // the app is updating, so no job can start
 	stops    int
 	cancels  int
+	reasons  []string
 }
 
-func (f *fakeStopper) StopServer() error {
+func (f *fakeStopper) StopAll(reason string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.reasons = append(f.reasons, reason)
 	if f.job != nil && !f.job.Cancellable {
 		if f.busyFor > 0 {
 			f.busyFor--
@@ -133,7 +135,7 @@ func (f *fakeStopper) StopServer() error {
 		f.job = nil // it got to waiting for the world to load, which Stop ends
 	}
 	if f.state == manager.StateStopped {
-		return errors.New("The server isn't running.")
+		return nil // nothing is running: StopAll has nothing to do
 	}
 	if f.updating {
 		return &manager.BusyError{Title: "updating the app"}
@@ -143,10 +145,10 @@ func (f *fakeStopper) StopServer() error {
 	return nil
 }
 
-func (f *fakeStopper) CancelJob() error {
+func (f *fakeStopper) CancelGameJob(id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.job != nil && f.job.Cancellable {
+	if id == "g" && f.job != nil && f.job.Cancellable {
 		f.cancels++
 		f.job = nil
 	}
@@ -156,11 +158,19 @@ func (f *fakeStopper) CancelJob() error {
 func (f *fakeStopper) Status() manager.Status {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return manager.Status{State: f.state, Job: f.job, App: manager.AppInfo{Updating: f.updating}}
+	g := manager.GameStatus{ID: "g", State: f.state, Job: f.job}
+	st := manager.Status{Games: []manager.GameStatus{g}, App: manager.AppInfo{Updating: f.updating}}
+	if f.job != nil {
+		j := *f.job
+		j.Game = "g"
+		st.Jobs = []manager.Job{j}
+		st.Games[0].Job = &j
+	}
+	return st
 }
 
-// Stopping the server before the app closes waits for a job in progress,
-// such as a restart, instead of leaving the server running.
+// Stopping every game before the app closes waits for a job in progress,
+// such as a restart, instead of leaving a game running.
 func TestStopAndWait(t *testing.T) {
 	logger := log.New(io.Discard, "", 0)
 	restart := &manager.Job{Kind: "restart", Title: "Restarting the server"}
@@ -175,7 +185,7 @@ func TestStopAndWait(t *testing.T) {
 		t.Fatalf("already stopped: %v, stopped %d times", err, f.stops)
 	}
 
-	// Getting ready to start the server is cancelled.
+	// Getting ready to start a game is cancelled.
 	f = &fakeStopper{state: manager.StateStopped, job: &manager.Job{Kind: "start", Cancellable: true}}
 	if err := stopAndWait(f, logger); err != nil || f.cancels != 1 || f.stops != 0 {
 		t.Fatalf("while getting ready to start: %v, cancelled %d, stopped %d times", err, f.cancels, f.stops)
@@ -187,6 +197,40 @@ func TestStopAndWait(t *testing.T) {
 	start := time.Now()
 	if err := stopAndWait(f, logger); err == nil || time.Since(start) > 5*time.Second {
 		t.Fatalf("while updating: %v after %s", err, time.Since(start))
+	}
+}
+
+// The tray's tooltip names the app and says how many games are online and
+// how many people play, and never goes past the limit, in a whole character.
+func TestTrayTooltip(t *testing.T) {
+	for _, c := range []struct {
+		online, playing int
+		want            string
+	}{
+		{0, 0, "Easy Game Server: no games online"},
+		{1, 0, "Easy Game Server: 1 game online · 0 playing"},
+		{2, 3, "Easy Game Server: 2 games online · 3 playing"},
+	} {
+		got := trayTooltip(manager.Status{Online: c.online, Playing: c.playing})
+		if got != c.want {
+			t.Errorf("online %d playing %d: %q, want %q", c.online, c.playing, got, c.want)
+		}
+	}
+	if got := trayTooltip(manager.Status{Online: 1 << 60, Playing: 1 << 60}); len(got) > 120 {
+		t.Errorf("a long tooltip has %d bytes", len(got))
+	}
+}
+
+// "Stop all games" has something to do while a game starts or runs, and not
+// for a game another version of the app started.
+func TestAnyGameRunning(t *testing.T) {
+	st := manager.Status{Games: []manager.GameStatus{{State: manager.StateStopped}, {State: manager.StateOnline, Foreign: "newer"}}}
+	if anyGameRunning(st) {
+		t.Fatal("a foreign game counts")
+	}
+	st.Games = append(st.Games, manager.GameStatus{State: manager.StateStarting})
+	if !anyGameRunning(st) {
+		t.Fatal("a starting game doesn't count")
 	}
 }
 

@@ -603,7 +603,7 @@ func playNote(w World) string {
 		fmt.Sprintf("   If you already have a world called %q there, move yours somewhere else first.", w.Name),
 		"3. Start Valheim, choose Start Game and pick your character. The world is in the list.",
 		"",
-		"To put it on a server run by Valheim Easy Server, drop this zip on",
+		"To put it on a server run by Easy Game Server, drop this zip on",
 		`"Add a world" on the Worlds page.`,
 	}
 	return strings.Join(lines, "\r\n") + "\r\n"

@@ -1,9 +1,27 @@
-VALHEIM EASY SERVER FOR MAC
-===========================
-Runs a Valheim dedicated server on this Mac, with a control panel in your
-web browser. It needs macOS 12 Monterey or newer (the last macOS for a 2013
-Mac Pro), on an Intel Mac or one with Apple silicon. It uses Valheim's own
-Mac server, from Steam.
+EASY GAME SERVER FOR MAC
+========================
+Runs game servers on this Mac, with a control panel in your web browser. It
+needs macOS 12 Monterey or newer (the last macOS for a 2013 Mac Pro), on an
+Intel Mac or one with Apple silicon.
+
+(This app used to be called Valheim Easy Server. On a Mac its file keeps
+that name, so Finder, Spotlight and Login Items still say "Valheim Easy
+Server", while the control panel says "Easy Game Server". It is the same
+app: older copies keep their worlds and settings and update themselves.)
+
+
+WHICH GAMES A MAC CAN HOST
+--------------------------
+Valheim, Minecraft (Java Edition), Terraria and Necesse. Valheim is the one
+that has been running for a long time. The others are new, and marked
+"Preview" in the app: they are meant to work and are still being tried out
+with real servers, so tell the owner if anything looks wrong.
+
+The other games' servers only exist for Windows (Vintage Story, Project
+Zomboid, Enshrouded, Core Keeper, Palworld, Satisfactory and Windrose). They
+are listed under "+ Add a game", greyed out, with "Needs Windows". Minecraft
+shows "Needs Windows" too on a Mac whose macOS can't run the Java the newest
+Minecraft needs.
 
 
 FIRST START
@@ -15,58 +33,96 @@ FIRST START
      then click Open.
    - macOS 15 Sequoia and newer: click Done, open System Settings,
      Privacy & Security, scroll down and click "Open Anyway".
-3. The control panel opens in your web browser. Click "Install the
-   server": it downloads the Valheim server from Steam (about 2 GB). You
-   don't need Steam, or to own Valheim on this Mac.
+3. The control panel opens in your web browser. Click "+ Add a game", pick
+   a game and follow the steps: the app downloads the game's server and
+   anything it needs (Valheim's is about 2 GB from Steam), then asks for a
+   server name, a password and a world. You don't need Steam, or to own the
+   game on this Mac.
 
 The app works in the background, with no window or Dock icon of its own.
 Open Valheim Easy Server again (from Applications) to see the control
-panel. To close it, go to Settings, Maintenance.
+panel. To close it, go to "App", "App settings" and look under "Folders
+and closing".
+
+
+FINDING YOUR WAY AROUND THE CONTROL PANEL
+-----------------------------------------
+- "Overview" is the first page: the games you're playing now, then any other
+  game that is running, then the ones that aren't.
+- The sidebar lists the games in two lists you can open and close:
+  "Active" (starred games, and any game that is running) and "Inactive"
+  (the rest).
+- The star next to a game means "what we're playing now". You can star
+  several games. Starring a game also gives it its own Discord command.
+- Each game's page has tabs: Home, Worlds, Players, Stats, Mods (for games
+  that have mods), Settings and Log. Home has a "How friends join" card for
+  that game.
+- "App" at the bottom has Discord, Sleep and waking, and App settings.
+- A game that nobody has been on for an hour stops by itself (each game's
+  Settings page can change that).
 
 
 ONCE, ON THIS MAC
 -----------------
-The Home page lists what's left to set up:
-  - "Wake for network access", so your IP KVM (or a Wake-on-LAN app) can
-    wake the Mac from sleep. macOS asks for your password.
-  - Starting the app when you log in, so it's ready after a restart.
+Each game's Home page lists what's left to set up. On a Mac:
   - If you turned on the macOS firewall, letting friends through it.
-The address your IP KVM needs for Wake-on-LAN (the MAC address) is in
-Settings, under "Resting and waking up".
+  - Router ports for friends outside your home. The app opens them by
+    itself where the router allows it (UPnP, NAT-PMP or PCP) and says
+    whether it worked. If not, the game's Home page shows the steps for
+    your router.
+Under "App":
+  - Sleep and waking: "Wake for network access", so your IP KVM (or a
+    Wake-on-LAN app) can wake the Mac from sleep. macOS asks for your
+    password. The address your IP KVM needs for Wake-on-LAN (the MAC
+    address) is on the same page.
+  - App settings: starting the app when you log in, so it's ready after a
+    restart.
 
 
 TO PLAY
 -------
+Each game's Home page has a "How friends join" card that says what to do for
+that game.
+
 In Valheim, go to Join Game and join by the code the control panel shows
 (crossplay), or add the server by its address. The first start of a new
 world takes a few minutes while Valheim makes it; the control panel says
 when friends can join.
 
-If the world has mods, each friend installs them once in their own game:
-in the free r2modman or Gale mod manager, they import a new profile from
-the "mods code" shown under "How friends join" (and in the Discord post).
-It has every mod the world uses, at the server's versions.
+If the Valheim world has mods, each friend installs them once in their own
+game: in the free r2modman or Gale mod manager, they import a new profile
+from the "mods code" shown under "How friends join" (and in the Discord
+post). It has every mod the world uses, at the server's versions.
+
+
+STARTING A GAME FROM DISCORD
+----------------------------
+Each starred game has its own command in your Discord (/valheim,
+/minecraft and so on). Friends type it in that game's channel to wake the
+Mac and start only that game. Set it up under "App", "Discord". A game that
+isn't starred has no command.
 
 
 COMING FROM THE WINDOWS VERSION
 -------------------------------
 On the Worlds page of the Windows version, click "Download" on each
 world, then drop the zips on "Add a world" on the Mac. Your Discord
-settings, mods and JetKVM setup are set up again in the Mac's Settings.
+settings, mods and JetKVM setup are set up again in the Mac's app.
 
 
 WHERE EVERYTHING IS
 -------------------
-The server, worlds, backups and logs are in your home folder, under
-Library/Application Support/ValheimEasyServer (Settings has buttons that
-open these folders).
+The servers, worlds, backups and logs are in your home folder, under
+Library/Application Support/ValheimEasyServer (that folder keeps its old
+name on purpose; the app has buttons that open these folders).
 
 
 UPDATES
 -------
 The app keeps itself up to date from GitHub, like the Windows version.
 It can only do that from the Applications folder (or another folder you
-moved it to), not straight from Downloads.
+moved it to), not straight from Downloads. Games keep running while it
+updates.
 
 
 MORE HELP

@@ -1,6 +1,6 @@
 {
-  "name": "Valheim Easy Server",
-  "short_name": "Valheim Server",
+  "name": "Easy Game Server",
+  "short_name": "Game Server",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f1418",

@@ -211,7 +211,7 @@ func TestUploadKeepsFolders(t *testing.T) {
 func TestStaticAndHeaders(t *testing.T) {
 	ts := newTestServer(t)
 	rec := ts.do("GET", "/", "127.0.0.1", nil, nil)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Valheim Easy Server") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Easy Game Server") {
 		t.Fatalf("index = %d", rec.Code)
 	}
 	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") {

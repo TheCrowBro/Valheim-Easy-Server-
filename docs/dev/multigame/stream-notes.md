@@ -295,3 +295,254 @@ Review findings (fixed in the follow-up unless it says otherwise):
 After review:
 
 Nothing blocking, and nothing outside this stream's files was needed. When you add F-win's entry to docs/dev/multigame/stream-notes.md (your file), use the corrected timing expectation from the summary, not the "~1.0 s" line from my first handoff. Nothing was pushed or tagged, and no other branch was touched.
+
+## G-vintagestory (mg/g-vintagestory)
+
+1. **Registration:** add internal/games/all/vintagestory.go after the R2 cut, and change TestOneGameRegistered in internal/manager at the same time.
+2. **Spec 5.5 corrections:**
+   - The server writes serverconfig.json when its start finishes and after /serverconfig commands, not at shutdown.
+   - A file with only the app's keys kills the server, so the Plan runs `--genconfig` first.
+   - The password can't contain spaces (the server's own rule).
+   - Ctrl+C saves (5.5 had it as "verify").
+   - The download is about 64 MB plus 37 MB of .NET.
+   - A world is three files (.vcdbs, -wal, -shm).
+3. **Firewall and .NET:** Program() is runtime/dotnet-<version>/dotnet.exe, a path from install.DotNet that includes the version. I keep the installed .NET until a new server needs another channel or the owner clicks Repair. A repair can move Program(), and the firewall fix (stream A) must follow. Please confirm this trade-off (security patches for .NET only arrive with Repair or a channel change).
+4. **Event kinds:** the adapter uses `wrong_password` and `load_failed`. Its RunState.Extra is empty.
+5. **Order:** 40, following the (n-1)*10 scheme from the Terraria notes.
+6. **No cmd/fakeserver/vintagestory_test.go:** I don't own that file. The stand-in is tested through the adapter's Conformance and plan tests.
+7. **Same gap as the other streams:** Plan can't add an activity-feed entry, so a failed update-on-start only shows as a job step and in the log. Also: only one Vintage Story instance can exist this round, so update-on-start takes no lock.
+8. **realserver.json** lists windows-latest only, with a 60 min timeout and no setup script. The test also runs on Linux.
+9. **Scratch files:** I removed the downloads and the Linux runs' data folders from the scratchpad; logs remain in /tmp/claude-0/-home-user/41f121b4-97ec-5588-a00f-1184231def86/scratchpad/gvs. Nothing was pushed or tagged.
+
+After review:
+
+- The third parties' addresses, uids and mp token are still in the earlier commit a655814 on this branch. I was told not to rewrite history, so only you can remove them: squash the branch when merging, or rewrite that commit, if they must not reach the default branch at all. The new commit only removes them from the tree.
+- No spec gaps or contract questions. I only changed files this stream owns: internal/games/vintagestory/* and cmd/fakeserver/vintagestory.go.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- should-fix: Exit hint promises to replace a settings file that the adapter keeps using
+- should-fix: Issue-tracker testdata copies third parties' IP addresses, player ids and an auth token
+
+## G-zomboid (mg/g-zomboid)
+
+1. **Registration:** add internal/games/all/zomboid.go after the R2 cut, and change TestOneGameRegistered at the same time.
+2. **Spec 5.6 and 2.5 corrections:**
+   - B42's .bat has `-Djava.library.path=natives/`; the `natives/;natives/win64/;.` form in 5.6 is Build 41's.
+   - Project Zomboid CAN bind RCON to loopback with -Drconlo. Spec 2.5 says it can't; the adapter uses it, and the role stays private.
+   - The download is about 1.9 GB compressed and 7.1 GB installed. I set DownloadMB 1950 and DiskMB 10000; the spec says "download ~7.1 GB".
+   - Order 50 follows Terraria's (n-1)*10 scheme.
+   - Short is "Project Zomboid".
+3. **A stable admin password** is created on the first Plan and kept in State["adminPassword"] in servers.json. The server re-applies it at every start. Nothing shows it yet: the UI could, so the owner can log in as "admin" in game.
+4. **New event kinds** for the manager: "admin_prompt" (a warning) and "rcon_failed" (Minecraft uses the same kind).
+5. **Presence comes from the 30-second RCON probe only.** The B42 console has no join lines, so a join or leave shows within 30 s. The 2.6 rule counts presence as proven once a probe answers.
+6. **The real check downloads the server twice** (two gametest sessions). If that is too slow, drop the "facts" subtest, or give gametest (stream F) a way to reuse an install.
+7. **Necesse's TestStandInMatch** runs a Zomboid-like command line. After both are merged, that line starts this stand-in, which asks for an admin password, ends with exit 1 because stdin is empty, and writes only under that test's temp folder (./Zomboid). It should stay green.
+8. **Server defaults I left alone, for you to decide:** BackupsOnStart=true (the server keeps up to 5 startup zips of its own, using disk) and SaveWorldEveryMinutes=0 (no timed full saves; the server saves on quit and Ctrl+C).
+9. **Unverified wording:** the Join steps ("choose Join and add a server") follow the wiki, not a real B42 client screen. The owner's first real session should check them.
+10. **Linux:** the SteamCMD ANSI-prefix bug the Necesse stream reported (stream I) would also break a Linux run of this check. The Windows cell isn't affected.
+11. **Third-party testdata:** testdata/real holds console logs and settings files copied from a third-party GitHub repo (pepenotti/zomboid-server), with the source in FACTS.md. They are the game's own output, but tell me if you'd rather keep only excerpts.
+
+After review:
+
+1. forLead 2 from the first round is still open: you need to pick one convention for Info.DownloadMB across all adapters, either the depot (installed) size or the compressed bytes Steam sends. I followed the spec and the other SteamCMD adapters (depot size, 7100). If you choose compressed sizes instead, Project Zomboid's figure is 1950 and FACTS.md has the exact bytes.
+2. Spec 5.6 names only the install message. Showing that same sentence when the update before a start fails to read the launch files is my reading of the plain-English rule. Tell me if you want different wording there.
+3. Necesse's TestStandInMatch relies on the Zomboid stand-in using ./Zomboid when it gets no -cachedir. That behaviour is now tested on this branch.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- should-fix: Install failure message adds technical detail to the spec's exact text
+- should-fix: DownloadMB uses Steam's compressed size, unlike spec 5.6 and the other SteamCMD adapters
+- should-fix: TestStandInMatch's home-folder check can never fail
+
+## G-enshrouded (mg/g-enshrouded)
+
+1. Registration: add internal/games/all/enshrouded.go after the R2 cut, and change TestOneGameRegistered at the same time. I didn't create the file.
+2. Departures from spec 5.7, for the spec text (FACTS.md section 14):
+   - Output is GameLog on <logs>/game/enshrouded_server.log, not Capture. mbround18's code says "the server writes nothing to its own stdout", and every hosting tool reads the log file. M3's GameLog tail must reopen the file after rotation, use OpenShared, and copy lines into the run's own log, as spec 2.4 says.
+   - Presence is ByName, not count. Real logs show "Player 'X' logged in with Permissions:" and "Remove Entity for Player 'X'". The A2S count is the cross-check.
+   - Join: friends can search Enshrouded's list by address (press T, type IP:port). The spec says they can't.
+   - The top-level password key is removed rather than left empty.
+   - The Friends group gets canEditWorld true (new in 1.0; the server refuses canEditBase without it).
+   - New settings: a world-scope difficulty, and textChat and voiceChat.
+   - The stop chain stays as specified: interrupt, wait 4 minutes, resend every 90 seconds.
+3. New event kinds the manager should show or ignore: server_full, save_failed, load_failed, port_in_use, no_steam, bad_config. A2S answers emit count events with Hold.
+4. Monitor Line.Time and event times come from Record.Started plus the time in each line, so the manager must pass the real Started in the record given to Watch.
+5. Real-server cell: one install of about 8.1 GB plus temporary files on windows-latest, 90-minute timeout. Please check the runner's free disk space the first time you dispatch it. After it runs, copy its FACTS: lines into FACTS.md section 13. If stdout turns out to carry the log, GameLog could go back to Capture; GameLog keeps working either way.
+6. Not done: the UI module (out of scope, as the brief said).
+7. In my scratchpad I downloaded the server with my own SteamCMD copy, then deleted its 8 GB of data files. Nothing outside my files was changed.
+
+After review:
+
+Files outside this stream that need a decision:
+1. internal/game/gametest/demo/demo.go (the Demo Game adapter) has the same empty-world bug. Its Validate calls s.worlds.NameProblem(world) and reads sv.Worlds[world], and args/Fingerprint use world exactly as given. So Validate(sv, "") returns "Give the world a name.", and Fingerprint(sv, "") differs from the plan's. If the manager ever drives the demo through startGame or Status, it hits this. The fix is the same: treat "" as sv.World.
+2. The contract doesn't say that "" means the selected world. The Validate and Fingerprint comments in internal/game/contract.go (spec section 2, around lines 278 and 286) should say so.
+3. gametest.Conformance never passes an empty world, so it can't catch this. I suggest Conformance also check that Validate(sv, "") returns no errors when a world is selected, and that Fingerprint(sv, "") equals plan.Fingerprint after a start. That would cover every adapter.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- must-fix: Validate and Fingerprint treat world "" as a world named "", so the app refuses every Enshrouded start and always says "restart to apply"
+- should-fix: "SaveDataIssue" and "Shutdown" are messages the server sends players, not shutdown reasons it logs; the real save-failure shutdown gets no exit hint
+
+## G-corekeeper (mg/g-corekeeper)
+
+1. **Registration:** add internal/games/all/corekeeper.go after the R2 cut, and change TestOneGameRegistered at the same time. Order is 70, following the (section−1)×10 scheme Terraria proposed. Necesse still uses 4, so all the game streams should be told the scheme.
+2. **Contract gap (same as Minecraft and Necesse):** worldstore's Detect and Place, and anything an adapter writes that names worlds.Candidate, are impossible because adapters can't import internal/worlds. So Import is false. With a `type Candidate = worlds.Candidate` alias (in worldstore or game), Core Keeper could offer the owner's own single-player worlds (`LocalLow\Pugstorm\Core Keeper\Steam\<id>\worlds\<slot>.world.gzip`).
+3. **Spec 5.8 needs updating** to match the departures:
+   - per-world data folders, always slot 0;
+   - the app makes the Game ID and passes `-gameid`, kept in State["gameId"];
+   - `-worldname` is the server name;
+   - "online" is the first "timescale" line after the session line;
+   - the Windows stop is a call step running `taskkill /pid`;
+   - the world settings `mode` (normal/hard/casual/creative) and `seed` are asked only for a new world;
+   - DownloadMB is 490.
+4. **For M3:** a "call" stop step must get a working ctx (taskkill finishes quickly). New warning event kinds: server_full, save_failed, bad_graphics, no_steam, relay_failed. Core Keeper exits with code 0 after a quit request.
+5. **For stream I (internal/steamcmd):** SteamCMD's coloured "Success!" line on Linux still isn't recognised, so the real-server check's own install can't succeed on Linux. That is why the test has the `EGS_CK_INSTALLED` escape hatch. Windows is not affected.
+6. **Risk for the owner's PC:** the server's Unity player settings use the same name as the owner's own Core Keeper (company Pugstorm, product Core Keeper). On Linux it wrote window-size prefs into the game's folder. On Windows those go in `HKCU\Software\Pugstorm\Core Keeper`, which could reset the owner's own Core Keeper window size or fullscreen setting. Pugstorm's own launcher does the same. Worth a look on the owner's PC.
+7. **Test data from a real player:** the GitHub join/leave log keeps that player's public Steam ID and name, as Necesse's forum logs do. Say if you'd rather they were swapped for placeholders.
+8. **Nothing outside my files was edited.** Scratch downloads and logs are under /tmp/claude-0/-home-user/41f121b4-97ec-5588-a00f-1184231def86/scratchpad/ck/ and /tmp/claude-0/-home-user/41f121b4-97ec-5588-a00f-1184231def86/scratchpad/ck-research/ (about 1.1 GB, can be deleted). No server or Xvfb process is left running.
+
+After review:
+
+- For M3: decide New with Worlds().Exists(world), as gametest does. Also keep a pending new world's chosen values (mode, seed) until Exists says yes, not only until its first start. If the manager drops them after the first start, a retry after a failed first start has no values to send, and the server falls back to its defaults (Normal, random seed).
+- Adapters may not import internal/worlds (spec 2.1), so this adapter can't override List or Get. That means a folder holding only the mod loader's files is listed as saved, not "Not generated yet", and the manager's start message says "Loading the world…" instead of "Making the new world…" for it. This is only wording. If that should change, the shared store would need a hook such as an optional Format.Made(name) used for NeverSaved; that belongs to the worldstore owner.
+- No files outside internal/games/corekeeper were changed.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- should-fix: A new world's chosen mode and seed are lost if its first start fails before the server writes anything
+
+## G-palworld (mg/g-palworld)
+
+1. **Registration:** add internal/games/all/palworld.go after the R2 cut, and change or drop TestOneGameRegistered at the same time.
+2. **Dispatching the real check:** run real-server.yml for this cell on mg/g-palworld. The install is about 4.7 GB downloaded and 5.75 GB on disk under go test's temp folder, so check free space on windows-latest's TEMP drive. To exercise the VC++ install for real, set EGS_CI_ADMIN=1 on this cell only; without it the Repair step is skipped with a log line. Copy the FACTS: lines into the last section of FACTS.md.
+3. **Spec 5.9 edits:**
+   - New worlds: the app picks the id and writes DedicatedServerName, instead of leaving it empty. State keys are `world.<id>` = name and `planned` = id.
+   - The VC++ permalink is now https://aka.ms/vc14/vc_redist.x64.exe. Its key is under WOW6432Node, and the adapter requires 14.40 or newer.
+   - Ctrl+C has no Resend (an Unreal program may take a second one as "quit now").
+   - Plan.ReadyWait is 5 minutes. RCONEnabled=False and LogFormatType=Text are written too.
+4. **Contract gaps:**
+   - The same worlds.Candidate import gap other streams reported: I can't override Scan, Local or Import. With Info.Import false, worldstore's generic import would put a folder named after the world rather than an id; harmless while the panel offers no import.
+   - ProbeResult has no account or world id, so players joined from the probe get Account from `known` only.
+5. **No-tunnel rule:** the only 1.0 sample of the "connected/joined … Player id" lines comes from a hosting guide whose domain contains a word TestNoTunnel forbids. FACTS.md cites it without its address and says why.
+6. **Security:** the VC++ runtime download has no fixed checksum, because Microsoft's permalink changes with every release. It is HTTPS from Microsoft only and runs as admin; checking its signature would need a new install feature.
+7. **Version matching:** friends need the exact server version. The adapter relies on updateOnStart (default on, the help text says to leave it on); when the update is skipped, the start warns that friends with a newer game can't join. A separate build-id comparison against Steam isn't done; that would be the checks loop's job if wanted.
+8. **Firewall:** the REST port is private, so it gets no rule. Whether Windows raises its firewall pop-up for the program's TCP listen when an allow rule exists only for the UDP port is worth watching in stream A's firewall work.
+
+After review:
+
+Nothing is blocked. One optional idea for whoever owns internal/install: the Name field comment in prereq.go (the "XNA Framework 4.0" example) could say that the name must be a capitalised noun with no article, because the messages start sentences with it and add their own "The". I did not edit that file because this stream doesn't own it.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- should-fix: The Visual C++ prerequisite's Name starts with "the", so several messages the owner sees read wrongly ("The the … installer failed", sentences starting in lower case)
+
+## G-satisfactory (mg/g-satisfactory)
+
+1. **Registration.** Add internal/games/all/satisfactory.go after the R2 cut. TestOneGameRegistered has to change at the same time, as with the other games. I used Order 90, from the (n-1)*10 scheme the other streams use.
+2. **gametest never calls Afterer.After** (stream F's file), although the manager does. So the probe also starts the setup when nothing has for this run of the server; that is what makes Conformance and the real check work. Consider making gametest run After right after launch, as the manager does.
+3. **Spec 5.10 corrections.**
+   - The download is 3.6 GB and the install is 15.5 GB (Steam's app info), so I set DownloadMB 3700 and DiskMB 17000. The spec's "~15.5 GB download" is the installed size.
+   - The reliable port is its own role with no tie.
+   - Max players can be 1 to 16; the default is 4.
+4. **Changes beyond the spec, please confirm.**
+   - I added an Advanced "adminPassword" setting. It shows the password the app makes, so the owner can manage the server from the game, and it is the way out when the owner claimed the server by hand before.
+   - Remove renames ServerSettings.<port>.sav aside; the spec said "nothing to unclaim". The reason: the admin password goes away with the game's settings, and a server still claimed with it could never be set up by the app again.
+   - Import copies the .sav file into the server's saves folder instead of calling UploadSaveGame, which needs the server running. The world is then listed under the session name inside the save, and the selected world follows that name at the first start.
+5. **Contract gap (same as Minecraft and Necesse).** worldstore's Detect and Place need worlds.Candidate, which adapters may not import. So import candidates are named by their file name, not their session, and can't be marked as not renamable.
+6. **For M3.**
+   - Output is GameLog, and the log is the server's own FactoryGame.log in its install folder. The manager must copy its lines into Dirs.Logs (spec 2.4).
+   - There is a new warning event kind, "port_moved", with its text in Event.Text.
+   - State keys: claimed, claimPort, admin, cert, certPort, name, password (a hash of the friends' password).
+   - Record keys: Secrets["admin"], Extra["newWorld"], Extra["setUp"].
+   - The admin password is kept in servers.json, which must stay 0600 (I9).
+7. **For CR.** realserver.json says windows-latest, onDemand true, 120 minutes. The install takes about 15.5 GB in the temp folder, and the check prints the free space it found. The check writes into the runner's %LocalAppData%\FactoryGame and removes its own world and settings file at the end.
+8. **Before the stage can go to ready (spec 8.2).** Someone has to join and leave the owner's server once, and that run's FactoryGame.log excerpt goes into testdata. Then copy the real check's FACTS: lines into FACTS.md.
+9. **For stream T.** The new visible texts don't contain the app's name.
+
+After review:
+
+1. gametest (not my file): the conformance check compares the plan's fingerprint only with srv.Fingerprint(req.Saved, world). The manager compares with Fingerprint(saved, "") (internal/manager/status.go:239), so the reviewer's bug got past conformance. Suggest also checking srv.Fingerprint(req.Saved, "") == plan.Fingerprint when the world is the selected one, so other adapters are checked too.
+2. Manager (not my file), not raised by the reviewer: for an imported save started under its file name, the manager's run record keeps that name (rec.World = "My upload"), while the Worlds page and now the selection show the world inside it ("Home Base"). The manager's busy-world check compares against rec.World (worldBusyLocked in internal/manager/settings.go, and the same comparison in worldio.go). So a backup, restore or delete of "Home Base" may not be refused with "stop the server first" while that save is running. The adapter cannot change rec.World. The manager could take the running world's name from the adapter, or the import could store the save under its world's name. Your call on the R3 world operations.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- must-fix: After the server is claimed again, the friends' password and the server name are never set on it
+- should-fix: Fingerprint(saved, "") never equals the plan's fingerprint, so a running Satisfactory would always say "restart to apply"
+
+## G-windrose (mg/g-windrose)
+
+1. **Registration:** add internal/games/all/windrose.go after the R2 cut, and change TestOneGameRegistered at the same time. Order is 100 under the (n-1)*10 scheme; stage is preview.
+2. **Spec 5.11 departures (FACTS.md §9):**
+   - The first start makes ServerDescription.json and the first world, not the install. The firewall rule names the installed program, so this way the rule can exist before the server first listens.
+   - Presence is ByName, not ByCount.
+   - The real-server check runs like the other games, not on demand (decisions Q5).
+   - The Windows stop is one "call" step (Ctrl+C to the server's console, falling back to closing its window). A window close after a Ctrl+C that arrived would be Unreal's force-quit.
+   - Added: the Visual C++ prerequisite, an advanced "Connection region" setting, and a refresh of P2pProxyAddress when this computer no longer has that address.
+   - DownloadMB follows the installed-size convention.
+3. **For M3:**
+   - State keys: `world.<id>`, `planned`, `inviteCode`, `directConnection`.
+   - Record.Extra: `inviteCode`, `worldId`.
+   - Event kinds: `code`; `saved` with no feed text (it comes every minute); and the warnings `no_backend`, `load_failed`, `wrong_password`, `bad_version`, `save_failed`.
+   - RunState.Extra: `worldId`, `backend`.
+   - `Recover` points at R5.log.
+   - The "call" stop step needs a working context.
+4. **For stream A:** if the firewall fix isn't made before a game's first start, Windows may ask about the hidden server then.
+5. **Spec gap:** Worlds().Backup can't be overridden by an adapter, because its return type lives in internal/worlds, which adapters may not import. I refused backups of the world the server has loaded, while it runs, inside Format.Files instead. A `game.Backup` alias would make a direct override possible.
+6. **Your call before stage ready:**
+   - **Third-party log data:** the anonymised excerpts in testdata/real come from public issues and bot code; sources are in FACTS.md. Tell me if you'd rather keep fewer of them.
+   - **Owner's session log:** ask the owner (or a friend) for one real session's R5.log join and leave on the Windows PC.
+7. **Cleanup:** I deleted the 2.9 GB server download and the SteamCMD copy. About 99 MB of research files remain in `/tmp/claude-0/-home-user/41f121b4-97ec-5588-a00f-1184231def86/scratchpad/wr`, and can be deleted. Nothing was pushed or tagged.
+
+After review:
+
+Nothing is blocked. One wording suggestion: the contract's Join.Public field (internal/game/contract.go, and spec 4.9's Join struct) has no comment. A short one such as "listed in the game's own public server list (Valheim)" would stop other adapters from repeating the Windrose mistake.
+
+One behaviour note: a world that was never named in the app is now listed as "The Archipelago (1A2B3C4D)" or "World 1A2B3C4D" instead of its 32-character id. As before, a fallback name can change if another world with the same WorldName is deleted, until the world is first started from the app, which saves its name for good.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- must-fix: TestStop fails on Windows CI: it expects "interrupt", but Windows returns a "call" step
+- must-fix: A world the server made under its own id loses its name when the next new world is planned; picking it again starts a fresh world
+- should-fix: A world listed under its id can never be started, because Validate rejects id-like names
+- should-fix: Join says the server is public, though Windrose has no public server list
+
+## M3 (mg/manager-r3)
+
+Needs other streams or files I don't own:
+1. A (power.go):
+   - Hibernate still stops only Valheim. Use m.stopInstances(ctx, j, insts) (server.go) to stop all games in parallel, then record the resume set.
+   - sample() only samples Valheim, so GameStatus memMB/cpu stay 0 for other games.
+   - memoryCheckLocked must let a start through when there is no sample yet, because other games' start-with-app runs startGameWith with the memory check right after Start.
+   - Until A fills in pickPortsLocked, instances rebuilt from games/ folders get no ports (it is logged).
+2. A (resume.go) and WK (wakesignal.go): the resume and the wake packet still call StartServer. The hidden and disabled refusals already apply there, because they are in startChecks.
+3. D (records.go):
+   - Runs are keyed by filepath.Base(rec.LogPath). For GameLog games (Enshrouded, Satisfactory) that is the game's own fixed file name, the same every run. Use run.logFile() in archiveRunLocked, backfillRecordsFor and recordsBetween.
+   - backfillRecords() would panic on a foreign instance (srv is nil). Start now calls backfillRecordsFor only for games this build runs; D's loops should skip srv == nil too.
+4. D: setGameDiscord and gameDiscordLocked are still stubs, so UpdateGameSettings answers errNotYet when the change includes a Discord part.
+5. WK: wakerCommandsLocked should use isStarredLocked (false for a hidden Valheim) and skip turned-off games.
+6. F (gametest/demo): the demo's Validate treats world "" as a world named "", and returns an empty map for "no errors". The manager now passes the selected world's name for non-legacy games and treats an empty FieldErrors as no errors. contract.go could say both rules.
+7. API/UI: the warning before a manual update should read GameStatus.consoleInUse. I couldn't add a key under Status.app because TestStatusTopLevelKeys watches $.app.
+8. T (main.go): serverStopper and stopAndWait should use StopAll and wait for every game and the app job (6.6). StopAll returns the app job's BusyError while Sleep runs.
+
+Choices to confirm:
+- A turned-off game is not foreign: it keeps its adapter so its Settings tab can turn it back on, and every start is refused.
+- Other games' activity texts and job titles name the game ("Starting Minecraft"); Valheim's are unchanged.
+- GameLog: rec.LogPath stays the game's own file, as Plan gives it. After a takeover, a GameLog run is recognised because its log is not an app-named file in Dirs.Logs.
+- New-world values are kept in Saved.Worlds[name] until the world exists. Only non-legacy plans get New and NewWorld.
+- Any failing stop step except the last moves on to the next one. RCON and call steps get 15 s.
+- TestStatusIsQuick stands the demo in for windrose, which isn't registered on this base.
+
+Still open:
+- The world-busy check compares rec.World with the world name, so an imported save started under its file name isn't matched to the world inside it (Satisfactory's note).
+- WK's freeUDPPort race in waker_test.go and wakesignal_test.go (F-fix note).
+- spec.md 4.1 still shows the old onExit signature.
+
+After review:
+
+No files outside M3 needed changing.
+
+Things to pass on to other streams:
+- UI stream: a hidden Valheim can now appear in Status.games, but only while its server runs. It is unstarred, has the warning above, and the star button is refused with "Valheim is removed from the panel. Add it again first." The sidebar's "running unstarred under Active" rule already places it.
+- D (ask.go): presenceProvenLocked can now flip to false for one failed probe and back again. askTickLocked then resets and restarts the "still playing?" clock. That is harmless (the rule only acts after 4 hours unproven in a row), but D may want to know.
+- Also for D, and for A's autostop.go: they get the corrected presenceProvenLocked with no code change on their side.
+
+Spec decision for you or the owner: I cleared the probe proof on the first failed probe, as 2.6 literally says. If you would rather debounce until probeFailWarn (3 failures), it is a one-line change in probeLoop.
+
+Review findings (fixed in the follow-up unless it says otherwise):
+- must-fix: A restart starts a stopped game that is hidden, turned off or can't run here, skipping every R3 start refusal
+- should-fix: A hidden Valheim that is running is left out of Status.games and Status.online, so the new panel can't see or stop it
+- should-fix: presenceProvenLocked keeps trusting the probe after it stops answering

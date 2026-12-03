@@ -13,6 +13,19 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    # The R3 gate also runs the upgrade with a second game from older
+    # releases than the newest one (docs/dev/multigame/spec.md, 7.3): the
+    # lead names their build-N tags here, as they record them in
+    # docs/dev/multigame when each is released. Empty on every other run.
+    inputs:
+      upgrade_from:
+        description: 'Extra releases to upgrade from, build-N tags separated by commas (R2 builds, which warn about another game running)'
+        type: string
+        default: ''
+      upgrade_from_before_r2:
+        description: 'Extra releases from before R2 to upgrade from (R1, bed004b: build-N tags separated by commas)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -61,7 +74,7 @@ jobs:
           rm waker.tmp
           ls -l internal/jetkvm/dist/
       - name: Test
-        run: go test -race ./...
+        run: go test -race -timeout 30m ./...
 
   windows:
     name: Tests and app (Windows)
@@ -79,7 +92,7 @@ jobs:
           # app's firewall rules, and "All tests" would run them twice.
           EGS_CI_ADMIN: "1"
       - name: All tests (a stand-in Valheim server is started, saved and stopped)
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 30m ./...
       - name: Add the icon and version details
         run: go run github.com/tc-hib/go-winres@v0.3.3 make --in winres/winres.json --arch amd64
       # VES_BUILD is the build number the app carries. Only what the release
@@ -126,7 +139,7 @@ jobs:
             Write-Host "Build number: $($status.app.build)"
             if ($status.app.build -ne [int]$env:VES_BUILD) { throw "The app says it's build $($status.app.build), not $env:VES_BUILD." }
             $page = (Invoke-WebRequest http://127.0.0.1:18456/ -UseBasicParsing).Content
-            if ($page -notmatch "Valheim Easy Server") { throw "The control panel page didn't load." }
+            if ($page -notmatch "Easy Game Server") { throw "The control panel page didn't load." }
             if ($p.HasExited) { throw "The app exited." }
           } finally {
             Get-Content (Join-Path $data "logs\app.log") -ErrorAction SilentlyContinue
@@ -221,6 +234,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_NUMBER: ${{ github.run_number }}
         run: ./.github/scripts/upgrade-test.ps1
+      # R3's part of the same upgrade (spec 7.3 steps 4 to 6): with a second
+      # game. The newest release (R2 until R3 is out) starts Valheim on a new
+      # folder and quits, leaving it running; this commit's app takes Valheim
+      # over (same process, same world and settings), makes servers.json with
+      # Valheim starred, and adds and starts a fake Minecraft beside it; then
+      # the old release is started over the folder again (it takes Valheim
+      # back, warns about Minecraft and leaves it alone), and this commit's
+      # app takes Minecraft over and stops it. The test is
+      # internal/manager/managertest/upgrade_test.go; it uses the stand-in
+      # servers, so it needs no download but the old release's program. At the
+      # R3 gate the lead also names R2's, R1's and bed004b's tags in this
+      # workflow's inputs, and the same steps run from each.
+      - name: Upgrade with a second game (the newest release, and the tags asked for, update to this commit with Valheim running, and back)
+        shell: bash
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTRA: ${{ inputs.upgrade_from }}
+          EXTRA_PRE_R2: ${{ inputs.upgrade_from_before_r2 }}
+        run: |
+          set -euo pipefail
+          asset=ValheimEasyServer.exe
+          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^build-[0-9]{1,9}$")) | ltrimstr("build-") | tonumber] | max | if . == null then empty else "build-\(.)" end')
+          test -n "$newest" || { echo "::error::No release to start from."; exit 1; }
+          from_release() {
+            local tag=$1 dir="$RUNNER_TEMP/r3-upgrade-$1"
+            [[ $tag =~ ^build-[0-9]{1,9}$ ]] || { echo "::error::\"$tag\" isn't a release tag such as build-29."; exit 1; }
+            rm -rf "$dir"; mkdir -p "$dir"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern "$asset" --pattern "$asset.sha256"
+            (cd "$dir" && sha256sum -c "$asset.sha256")
+            echo "::group::The upgrade with a second game, from $tag"
+            EGS_UPGRADE_FROM="$dir/$asset" go test -count=1 -timeout 25m -run '^TestUpgradeFromOlderRelease$' -v ./internal/manager/managertest/
+            echo "::endgroup::"
+          }
+          from_release "$newest"
+          for tag in ${EXTRA//,/ }; do from_release "$tag"; done
+          export EGS_UPGRADE_FROM_PRE_R2=1 # R1 and bed004b know nothing of another game's server
+          for tag in ${EXTRA_PRE_R2//,/ }; do from_release "$tag"; done
       - name: Package
         shell: pwsh
         run: Copy-Item "docs/READ-ME-FIRST.txt" dist/
@@ -241,7 +293,7 @@ jobs:
       - name: Mac features (processes, usage readings, power, network, login item)
         run: go test -v -count=1 ./internal/platform/
       - name: All tests (a stand-in Valheim server is started, saved and stopped)
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 30m ./...
       # VES_BUILD as in the Windows job: build 0 unless the release job may
       # publish this build.
       - name: Version
@@ -319,7 +371,7 @@ jobs:
           # The program that is uploaded: build 0 on any branch but the default one.
           echo "Build number: $(echo "$status" | jq .app.build)"
           echo "$status" | jq -e --argjson b "$VES_BUILD" '.app.build == $b' > /dev/null || { echo "::error::The app's build number isn't $VES_BUILD."; exit 1; }
-          curl -fsS http://127.0.0.1:18456/ | grep -q "Valheim Easy Server"
+          curl -fsS http://127.0.0.1:18456/ | grep -q "Easy Game Server"
           pkill -f -- "--data $data" || true
       # From the newest real release to this commit and back, with a stand-in
       # Valheim server running throughout (docs/dev/multigame/spec.md, 7.3),
@@ -330,6 +382,36 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_NUMBER: ${{ github.run_number }}
         run: .github/scripts/upgrade-test.sh
+      # R3's part of the same upgrade with a second game, as on Windows (see
+      # that job's step): the Mac twin, with the bare program in a plain folder.
+      - name: Upgrade with a second game (the newest release, and the tags asked for, update to this commit with Valheim running, and back)
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTRA: ${{ inputs.upgrade_from }}
+          EXTRA_PRE_R2: ${{ inputs.upgrade_from_before_r2 }}
+        run: |
+          set -euo pipefail
+          asset=ValheimEasyServer-mac
+          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^build-[0-9]{1,9}$")) | ltrimstr("build-") | tonumber] | max | if . == null then empty else "build-\(.)" end')
+          test -n "$newest" || { echo "::error::No release to start from."; exit 1; }
+          from_release() {
+            local tag=$1 dir="$RUNNER_TEMP/r3-upgrade-$1"
+            [[ $tag =~ ^build-[0-9]{1,9}$ ]] || { echo "::error::\"$tag\" isn't a release tag such as build-29."; exit 1; }
+            rm -rf "$dir"; mkdir -p "$dir"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern "$asset" --pattern "$asset.sha256"
+            (cd "$dir" && shasum -a 256 -c "$asset.sha256")
+            chmod +x "$dir/$asset"
+            xattr -d com.apple.quarantine "$dir/$asset" 2>/dev/null || true
+            echo "::group::The upgrade with a second game, from $tag"
+            EGS_UPGRADE_FROM="$dir/$asset" go test -count=1 -timeout 25m -run '^TestUpgradeFromOlderRelease$' -v ./internal/manager/managertest/
+            echo "::endgroup::"
+          }
+          from_release "$newest"
+          for tag in ${EXTRA//,/ }; do from_release "$tag"; done
+          export EGS_UPGRADE_FROM_PRE_R2=1 # R1 and bed004b know nothing of another game's server
+          for tag in ${EXTRA_PRE_R2//,/ }; do from_release "$tag"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ValheimEasyServer-mac
@@ -350,12 +432,39 @@ jobs:
       contents: write
       actions: read # to see real-server.yml's runs
     steps:
+      # THE R3 GATE (docs/dev/multigame/spec.md, 7.4 and 8.2). R3 ships only
+      # this way, the way every release has since R1:
+      #  1. the lead merges the tested branch (release/r3) into the default
+      #     branch with git merge --no-ff, onto the default branch as it was
+      #     at the last release, so the merge's files are exactly that
+      #     branch's (checked below);
+      #  2. before that, the lead starts real-server.yml by hand on that
+      #     branch with games set to "all", and it must pass on the commit
+      #     that is merged in (the merge's second parent, checked below).
+      #     "all" is every game's cell on every system it runs on, so the
+      #     real-server matrix must pass for every game at the stage
+      #     "preview" (all ten new games) as well as Valheim, including the
+      #     manager-level Minecraft cell (minecraft-manager). One game's
+      #     failing cell fails the whole run, and no release follows;
+      #  3. Satisfactory's cell is on demand (a 15.5 GB download), which
+      #     "all" leaves out. This gate does not ask for it, so the lead
+      #     starts the run with the big games ticked, too, when Satisfactory
+      #     is among the games to ship (its run title then ends with "and
+      #     the big ones", which is still a run of all games below);
+      #  4. the upgrade steps in the windows and mac jobs above run on this
+      #     push as for every build, and the lead starts this workflow by
+      #     hand once with the extra releases named (R2, R1 and bed004b's
+      #     build-N tags) before merging, so a computer that was off during
+      #     R2 can go R1 -> R3 (spec 7.3).
+      #
       # A release is a --no-ff merge of the branch the lead tested, and the
       # real servers (real-server.yml, run by hand on that branch) must have
       # passed on exactly the commit merged in: the merge's second parent
       # (docs/dev/multigame/spec.md, 7.4 and 8.2). Runs started by a push
-      # don't count, as they may check only some games. This job has no
-      # checkout, so it asks GitHub.
+      # don't count, as they may check only some games, and nor do runs
+      # started by hand that asked for only some ("changed", or a list of
+      # games): only one with "all" among its games checked every game.
+      # This job has no checkout, so it asks GitHub.
       - name: Check the real servers passed on what is released
         env:
           GH_TOKEN: ${{ github.token }}
@@ -377,11 +486,18 @@ jobs:
             echo "::error::$SHA's files aren't the same as those of $parent, the commit merged in, so they aren't what the real servers were checked on. Release by merging the tested branch with git merge --no-ff onto the default branch as it was at the last release (docs/dev/multigame/spec.md, 8.2)."
             exit 1
           fi
-          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-server.yml --commit "$parent" --limit 100 --json conclusion,event,url)
+          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow real-server.yml --commit "$parent" --limit 100 --json conclusion,event,displayTitle,url)
           echo "real-server.yml's runs on $parent: $runs"
-          passed=$(echo "$runs" | jq -r '[.[] | select(.conclusion == "success" and .event == "workflow_dispatch")][0].url // ""')
+          # The games a run was started with are in its title (run-name in
+          # real-server.yml): "Real servers on <branch>: <games>", where a
+          # branch name can't hold a colon. They're split at commas, trimmed
+          # and lowercased as real-server.yml's plan job reads them, so
+          # "all", "All" or "minecraft, all" counts, and a title with
+          # ", and the big ones" after the games does too.
+          passed=$(echo "$runs" | jq -r '[.[] | select(.conclusion == "success" and .event == "workflow_dispatch"
+            and ((.displayTitle // "") | sub("^[^:]*: "; "") | split(",") | map(ascii_downcase | gsub("^\\s+|\\s+$"; "")) | any(.[]; . == "all")))][0].url // ""')
           if [ -z "$passed" ]; then
-            echo "::error::real-server.yml has no passed run, started by hand, on $parent (the commit merged in). Run it on that branch; once it passes, re-run this workflow's failed jobs."
+            echo "::error::real-server.yml has no passed run, started by hand with games set to all, on $parent (the commit merged in). Run it on that branch with games set to all; once it passes, re-run this workflow's failed jobs."
             exit 1
           fi
           echo "The real servers passed on $parent: $passed"

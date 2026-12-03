@@ -128,7 +128,7 @@ func newSession(t testing.TB, g game.Game, o Options) *Session {
 	if !o.Real && o.Fake == "" {
 		o.Fake = BuildFakeserver(t)
 	}
-	data := t.TempDir()
+	data := DataDir(t)
 	root := filepath.Join(data, "games", info.ID)
 	dirs := game.Dirs{
 		Root:     root,
@@ -157,7 +157,7 @@ func newSession(t testing.TB, g game.Game, o Options) *Session {
 		Data:     data,
 		Dirs:     dirs,
 		Log:      log.New(tl, info.ID+": ", 0),
-		HTTP:     &http.Client{Timeout: 5 * time.Minute},
+		HTTP:     &http.Client{Timeout: httpTimeout(o.Real)},
 		Store:    s.store,
 	}
 	if !o.Real {
@@ -192,13 +192,23 @@ func newSession(t testing.TB, g game.Game, o Options) *Session {
 }
 
 // install runs the adapter's installer and checks it left a program and a
-// build behind.
+// build behind. A real install can take many minutes (Satisfactory's is
+// 15 GB), so with a real server its progress goes to the test's log, and
+// how long it took.
 func (s *Session) install() {
 	s.t.Helper()
 	ctx := s.t.Context()
-	err := s.srv.Installer().Install(ctx, false, func(p game.Progress) {})
+	progress := func(game.Progress) {}
+	if s.o.Real {
+		progress = installProgress(s.tlog)
+	}
+	began := time.Now()
+	err := s.srv.Installer().Install(ctx, false, progress)
 	if err != nil {
-		s.t.Fatalf("gametest: installing %s: %v", s.info.ID, err)
+		s.t.Fatalf("gametest: installing %s (after %v): %v", s.info.ID, time.Since(began).Round(time.Second), err)
+	}
+	if s.o.Real {
+		s.tlog.Printf("installed %s in %v", s.info.ID, time.Since(began).Round(time.Second))
 	}
 	if _, err := os.Stat(s.srv.Program()); err != nil {
 		s.t.Fatalf("gametest: after the install, the server's program %s isn't there: %v", s.srv.Program(), err)
@@ -213,6 +223,34 @@ func (s *Session) install() {
 func (s *Session) start() {
 	s.t.Helper()
 	s.startTry(1)
+}
+
+// installProgress gives the test's log each new install step, and each
+// tenth of the way through one, so a long download shows how far it got
+// without a line for every percent.
+func installProgress(l *testLog) func(game.Progress) {
+	var mu sync.Mutex
+	step, tenth := "", -1
+	return func(p game.Progress) {
+		mu.Lock()
+		defer mu.Unlock()
+		t := -1
+		if p.Percent >= 0 {
+			t = int(p.Percent) / 10
+		}
+		if p.Step == step && t <= tenth {
+			return
+		}
+		if p.Step != step {
+			tenth = -1
+		}
+		step, tenth = p.Step, max(t, tenth)
+		if p.Percent >= 0 {
+			l.Printf("install: %s %.0f%%", p.Step, p.Percent)
+		} else {
+			l.Printf("install: %s", p.Step)
+		}
+	}
 }
 
 // startTry is start's try'th try (retryOnNewPorts makes the later ones).
@@ -425,17 +463,26 @@ func (s *Session) WaitEvent(kind, name string, within time.Duration) game.Event 
 				deadline = time.Now().Add(within) // the new run gets the whole wait
 				continue
 			}
-			s.t.Fatalf("gametest: the %s server exited (code %d) without a %q event%s\n%s", s.info.ID, code, kind, forName(name), a.tail())
+			s.t.Fatalf("gametest: the %s server exited (code %d) without a %q event%s\n%s%s", s.info.ID, code, kind, forName(name), a.tail(), wholeLog(a))
 		}
 		left := time.Until(deadline)
 		if left <= 0 {
-			s.t.Fatalf("gametest: no %q event%s from the %s server within %v\n%s", kind, forName(name), s.info.ID, within, a.tail())
+			s.t.Fatalf("gametest: no %q event%s from the %s server within %v\n%s%s", kind, forName(name), s.info.ID, within, a.tail(), wholeLog(a))
 		}
 		select {
 		case <-changed:
 		case <-time.After(left):
 		}
 	}
+}
+
+// wholeLog says where the run's whole log is, for a failure message that
+// shows only its end.
+func wholeLog(a *attachment) string {
+	if a.rec.LogPath == "" {
+		return ""
+	}
+	return "\n  (the whole log: " + a.rec.LogPath + ")"
 }
 
 func forName(name string) string {
@@ -536,6 +583,20 @@ func (s *Session) Stop() (saved time.Time) {
 			break
 		}
 	}
+	if !stopped && !a.hasEnded() && s.forceStopIsTheEnd(a) {
+		// The game can be stopped only from its console, and a taken-over
+		// app has none (Plan.StopsOnlyFromConsole): the chain ends in the
+		// manager's Force stop question, so the kill is the expected end,
+		// not a failure. Nothing is saved by it, as in the app.
+		s.tlog.Printf("the %s server ignored the whole stop chain (%s), as it does without its console; killed, as the app's Force stop does", s.info.ID, kinds(steps))
+		a.kill()
+		select {
+		case <-a.exited:
+		case <-time.After(killWait):
+			s.t.Fatalf("gametest: the killed %s server was still running %v later\n%s", s.info.ID, killWait, a.exitReport())
+		}
+		stopped = true
+	}
 	if !stopped && !a.hasEnded() {
 		// What each way of looking at the process says, taken before the
 		// kill, so the message tells a server stuck on its way out (its
@@ -557,6 +618,16 @@ func (s *Session) Stop() (saved time.Time) {
 	return a.mon.State().LastSave
 }
 
+// forceStopIsTheEnd says whether a stop chain that ends with the server
+// running is how this run is meant to end: the game stops only from its
+// console (Plan.StopsOnlyFromConsole) and this run has none (after a
+// takeover), so the chain's end is the owner's Force stop.
+func (s *Session) forceStopIsTheEnd(a *attachment) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.plan.StopsOnlyFromConsole && a.stdin == nil
+}
+
 // killWait is how long gametest waits for a server it killed to be gone.
 const killWait = 15 * time.Second
 
@@ -570,7 +641,7 @@ func kinds(steps []game.StopStep) string {
 
 // send sends one stop step.
 func (s *Session) send(a *attachment, st game.StopStep) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), sendTimeout(s.o.Real))
 	defer cancel()
 	switch st.Kind {
 	case "console":
@@ -691,7 +762,7 @@ func (s *Session) cleanup() {
 		}
 		a.detach()
 		if s.t.Failed() {
-			s.t.Logf("gametest: the end of %s's last log:\n%s", s.info.ID, a.tail())
+			s.t.Logf("gametest: the end of %s's last log:\n%s%s", s.info.ID, a.tail(), wholeLog(a))
 		}
 	}
 	s.mu.Lock()

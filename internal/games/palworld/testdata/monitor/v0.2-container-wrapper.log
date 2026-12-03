@@ -1,0 +1,13 @@
+[2024-04-21 15:53:30] [LOG] Freya  executed the command. ShowPlayers
+Freya  has joined
+[2024-04-21 15:53:30] [LOG] Freya  executed the command. broadcast Freya__has_joined
+Sending Discord json: {"embeds":[{"title":"Player Joined",
+[2024-04-21 15:53:31] [LOG] Signy Dahl joined the server. (User id: steam_76561198000000206)
+[2024-04-21 15:53:45] [LOG] RCON executed the command. ShowPlayers
+Freya  has left
+[2024-04-21 15:53:45] [LOG] RCON executed the command. broadcast Freya__has_left
+Signy Dahl,0F1E2D3C000000000000000000000000,76561198000000206 has joined
+Sending Discord json: {"embeds":[{"title":"Player Left",
+[2024-04-21 15:53:45] [LOG] RCON executed the command. broadcast Signy_Dahl,0F1E2D3C000000000000000000000000,76561198000000206_has_joined
+Sending Discord json: {"embeds":[{"title":"Player Joined",
+[2024-04-21 15:54:00] [LOG] RCON executed the command. ShowPlayers

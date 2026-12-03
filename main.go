@@ -1,7 +1,7 @@
-// Valheim Easy Server runs a Valheim dedicated server on this computer and
-// gives it a friendly control panel: start and stop, worlds, backups,
-// players, usage stats and hibernation. The panel opens in its own window
-// on this computer.
+// Easy Game Server runs game servers (Valheim, Minecraft, Terraria and more)
+// on this computer and gives them a friendly control panel: start and stop,
+// worlds, backups, players, usage stats and sleep. The panel opens in its
+// own window on this computer.
 package main
 
 import (
@@ -46,7 +46,27 @@ var (
 	build   = "0"
 )
 
-const appName = "Valheim Easy Server"
+// appName is the name people see in dialogs. It changed to "Easy Game
+// Server" with the several-games app; everything installed copies depend on
+// (file names, data folders, lock names) keeps its old spelling, see the
+// constants below and main_identity_test.go.
+const appName = "Easy Game Server"
+
+// macAppName is what Finder, Spotlight and Login Items call the app on a
+// Mac. Updates only replace the program inside the bundle, so installed Macs
+// keep the bundle's old folder name, and so does a new download (a new name
+// would leave a second app beside the old one). Texts that send someone to
+// the app on a Mac must use this name, not the new product name.
+const macAppName = "Valheim Easy Server"
+
+// reopenName is the name to give when a text says "open it again": the real
+// name of the app on this computer.
+func reopenName() string {
+	if runtime.GOOS == "darwin" {
+		return macAppName
+	}
+	return appName
+}
 
 // Where the app keeps its files. Copies that are already installed look for
 // their data in these folders, so the names never change, even when the
@@ -115,9 +135,9 @@ func main() {
 	}
 	if already {
 		if !openExisting(dataDir) {
-			msg := "Valheim Easy Server is already running. Look for the shield icon next to the clock."
+			msg := appName + " is already running. Look for the shield icon next to the clock."
 			if runtime.GOOS == "darwin" {
-				msg = "Valheim Easy Server is already running."
+				msg = appName + " is already running."
 			}
 			platform.ShowError(appName, msg)
 		}
@@ -140,7 +160,7 @@ func main() {
 		// macOS runs a downloaded app from a temporary copy until it's
 		// moved somewhere, and that copy can't update itself.
 		logger.Printf("running from a temporary copy (%s): updates are off", exe)
-		go platform.ShowError(appName, "Please move Valheim Easy Server to your Applications folder (drag it there in Finder), and open it from there. Where it is now, macOS runs a temporary copy of it, which can't update itself.")
+		go platform.ShowError(appName, "Please move "+macAppName+" to your Applications folder (drag it there in Finder), and open it from there. Where it is now, macOS runs a temporary copy of it, which can't update itself.")
 	}
 	if *devServer != "" {
 		src, _ := filepath.Abs(*devServer)
@@ -167,7 +187,7 @@ func main() {
 				if stopServer {
 					if err := stopAndWait(m, logger); err != nil {
 						logger.Printf("stop before quitting: %v", err)
-						platform.ShowError(appName, "Couldn't stop the Valheim server before closing: "+err.Error()+"\n\nIt's still running. Open Valheim Easy Server again to stop it.")
+						platform.ShowError(appName, "Couldn't stop every game before closing: "+err.Error()+"\n\nSome may still be running. Open "+reopenName()+" again to stop them.")
 					}
 				}
 				close(done)
@@ -226,41 +246,17 @@ func main() {
 	// The tray must run on the main thread (Windows delivers its window
 	// messages to the thread that created it).
 	tray.Run(tray.Options{
-		Tooltip: func() string {
-			st := m.Status()
-			text := "Valheim server: " + map[manager.State]string{
-				manager.StateOnline: "online", manager.StateStarting: "starting", manager.StateStopping: "stopping",
-				manager.StateStopped: "offline", manager.StateNotInstalled: "not installed",
-			}[st.State]
-			if st.State == manager.StateOnline {
-				text += fmt.Sprintf(", %d playing", len(st.Players))
-			}
-			return text
-		},
-		Running: func() bool {
-			s := m.Status().State
-			return s == manager.StateOnline || s == manager.StateStarting
-		},
-		Open:  func() { platform.OpenAppWindow(srv.URL()) },
-		Start: func() { trayAction(m.StartServer()) },
-		Stop: func() {
-			if confirmPlayers(m, "stop the server") {
-				trayAction(m.StopServer())
+		Tooltip:    func() string { return trayTooltip(m.Status()) },
+		AnyRunning: func() bool { return anyGameRunning(m.Status()) },
+		Open:       func() { platform.OpenAppWindow(srv.URL()) },
+		StopAll: func() {
+			if confirmPlayers(m, "stop all games") {
+				trayAction(m.StopAll("tray: Stop all games"))
 			}
 		},
-		RestLabel: func() string { label, _ := restWords(m); return label },
-		Hibernate: func() {
-			_, question := restWords(m)
-			if platform.Confirm(appName, question+"\n\nWake it with Wake-on-LAN (for example from an IP KVM) or its power button.") {
-				trayAction(m.Hibernate(""))
-			}
-		},
-		Quit: func(stopServer bool) {
-			if stopServer && !confirmPlayers(m, "stop the server") {
-				return
-			}
-			quit(stopServer)
-		},
+		// Quit closes the app and leaves running games running, as the old
+		// "Close app (server keeps running)" did.
+		Quit:    func() { quit(false) },
 		Changes: m.Subscribe,
 	}, done)
 	<-done
@@ -374,13 +370,29 @@ func panelAnswers(dataDir string) bool {
 	return res.StatusCode == http.StatusOK
 }
 
-// restWords gives the tray's menu label and question for resting the
-// computer, which depend on whether it hibernates or sleeps.
-func restWords(m *manager.Manager) (label, question string) {
-	if m.Settings().RestMode == config.RestSleep {
-		return "Put computer to sleep", "Save the world, stop the server and put this computer to sleep?"
+// trayTooltip is the notification-area tooltip: the app's name, how many
+// games are online and how many people are playing.
+func trayTooltip(st manager.Status) string {
+	text := appName + ": no games online"
+	if st.Online > 0 {
+		noun := "games"
+		if st.Online == 1 {
+			noun = "game"
+		}
+		text = fmt.Sprintf("%s: %d %s online · %d playing", appName, st.Online, noun, st.Playing)
 	}
-	return "Hibernate computer", "Save the world, stop the server and hibernate this computer?"
+	return tray.CutTooltip(text)
+}
+
+// anyGameRunning reports whether a game this build runs is starting or
+// online, which is when "Stop all games" has something to do.
+func anyGameRunning(st manager.Status) bool {
+	for _, g := range st.Games {
+		if g.Foreign == "" && (g.State == manager.StateOnline || g.State == manager.StateStarting) {
+			return true
+		}
+	}
+	return false
 }
 
 func trayAction(err error) {
@@ -389,62 +401,82 @@ func trayAction(err error) {
 	}
 }
 
+// confirmPlayers asks before stopping games while anyone is playing, in
+// any game. With nobody on it doesn't ask.
 func confirmPlayers(m *manager.Manager, what string) bool {
-	n := len(m.Status().Players)
+	n := m.Status().Playing
 	if n == 0 {
 		return true
 	}
-	return platform.Confirm(appName, fmt.Sprintf("%d player(s) are online. Do you want to %s? The world is saved first.", n, what))
+	return platform.Confirm(appName, fmt.Sprintf("%d player(s) are online. Do you want to %s? Each game is saved first.", n, what))
 }
 
 // serverStopper is what stopAndWait needs from the manager.
 type serverStopper interface {
-	StopServer() error
-	CancelJob() error
+	StopAll(reason string) error
+	CancelGameJob(id string) error
 	Status() manager.Status
 }
 
-// stopAndWait saves and stops the server before the app closes. A job in
+// gamesIdle reports whether every game this build runs is stopped and has
+// no job in progress, so closing the app leaves nothing running unwatched.
+func gamesIdle(st manager.Status) bool {
+	for _, g := range st.Games {
+		if g.Foreign != "" {
+			continue // started by another version of the app: not ours to stop
+		}
+		if g.State != manager.StateStopped && g.State != manager.StateNotInstalled {
+			return false
+		}
+		if g.Job != nil && g.Job.Finished == nil {
+			return false
+		}
+	}
+	return true
+}
+
+// stopAndWait saves and stops every game before the app closes. A job in
 // progress, such as a restart or a backup, is waited for first: closing
-// straight away would leave the server running with nothing watching it,
-// or let a restart start it again as the app closes. It returns an error
-// when the server is still running.
+// straight away would leave a server running with nothing watching it, or
+// let a restart start it again as the app closes. Jobs that are only
+// getting a game ready to start are cancelled. It returns an error when a
+// game is still running after five minutes, or the app is updating and
+// nothing can be stopped.
 func stopAndWait(m serverStopper, logger *log.Logger) error {
-	stopped := func(s manager.State) bool { return s == manager.StateStopped || s == manager.StateNotInstalled }
 	deadline := time.Now().Add(5 * time.Minute)
 	for waited := false; ; waited = true {
-		err := m.StopServer()
-		if err == nil {
-			break
-		}
 		st := m.Status()
-		busy := st.Job != nil && st.Job.Finished == nil // it may still start the server
-		var be *manager.BusyError
-		retry := busy || errors.As(err, &be) && !st.App.Updating
-		if !retry || time.Now().After(deadline) {
-			if stopped(st.State) {
-				return nil
+		for _, j := range st.Jobs {
+			if j.Finished == nil && j.Cancellable && j.Game != "" {
+				m.CancelGameJob(j.Game)
 			}
-			return err
 		}
-		if busy && st.Job.Cancellable {
-			// Getting ready to start the server, or installing it: closing
-			// would cancel that anyway.
-			m.CancelJob()
-		}
-		if !waited {
-			logger.Printf("stop before quitting: %v Waiting for it.", err)
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	deadline = time.Now().Add(5 * time.Minute)
-	for time.Now().Before(deadline) {
-		if stopped(m.Status().State) {
+		err := m.StopAll("the app is closing")
+		st = m.Status()
+		if gamesIdle(st) {
 			return nil
 		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				return err
+			}
+			return errors.New("It took too long to save and stop.")
+		}
+		if err != nil {
+			busy := false // a job may still start a server
+			for _, j := range st.Jobs {
+				busy = busy || j.Finished == nil
+			}
+			var be *manager.BusyError
+			if !busy && !(errors.As(err, &be) && !st.App.Updating) {
+				return err
+			}
+			if !waited {
+				logger.Printf("stop before quitting: %v Waiting for it.", err)
+			}
+		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	return errors.New("It took too long to save and stop.")
 }
 
 // resolveDataDir picks where the app keeps everything. By default that's

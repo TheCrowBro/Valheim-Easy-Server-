@@ -327,7 +327,8 @@ func TestLockCoversSteamCMDDownload(t *testing.T) {
 	if n := requests.Load(); n != 1 {
 		t.Errorf("SteamCMD was downloaded %d times", n)
 	}
-	if runs := steamcmdtest.Args(t, steamDir); len(runs) != 2 {
+	// The freshly unpacked SteamCMD gets one warm-up run, then the two installs.
+	if runs := steamcmdtest.Args(t, steamDir); len(runs) != 3 || !reflect.DeepEqual(runs[0], []string{"+quit"}) {
 		t.Errorf("runs = %q", runs)
 	}
 }
