@@ -16,6 +16,13 @@ name: Real game servers
 # reads every one of these files and builds the cells
 # (docs/dev/multigame/spec.md, 7.4).
 #
+# One more file is read: internal/manager/managertest/realserver.json, the
+# same keys plus "game", for the check that takes a game through the
+# manager (Add a game, install, start, stop, remove) instead of the adapter
+# alone. Its cell is called "<game>-manager" (minecraft-manager). Asking for
+# "minecraft" runs both of Minecraft's cells; a change to Minecraft's own
+# folder checks both, and one to managertest only the manager-level cell.
+#
 # Keep this file's name: build.yml's release job publishes a merge only if
 # this workflow has a passed run, started by hand with games set to "all",
 # on the commit merged in. It tells that from the run's title (run-name
@@ -150,6 +157,13 @@ jobs:
 
           KEYS = ("os", "onDemand", "timeoutMinutes", "package", "run", "setup")
           REQUIRED = ("os", "timeoutMinutes", "package", "run")
+          # The manager-level checks through managertest (Minecraft's, spec
+          # 7.4) live in one file next to their test, not in a game's
+          # folder. It has one more key, "game": the game it checks. Its
+          # cell is called "<game>-manager", and a change to the game's
+          # own code checks it too.
+          MANAGERTEST_FOLDER = "internal/manager/managertest/"
+          MANAGERTEST_FILE = MANAGERTEST_FOLDER + "realserver.json"
           # A runner label's first word, and the key its setup script has.
           SYSTEMS = {"windows": "windows", "macos": "macos", "ubuntu": "linux"}
           # Each of those systems as Go calls it, to list what a test is
@@ -193,13 +207,16 @@ jobs:
               games, problems = [], []
               folder = os.path.join(root, "internal", "games")
               ids = sorted(os.listdir(folder)) if os.path.isdir(folder) else []
-              for gid in ids:
-                  rel = f"internal/games/{gid}/realserver.json"
+              # Each game's own file, then the managertest one (gid None: its
+              # name comes from its "game" key).
+              sources = [(gid, f"internal/games/{gid}/realserver.json") for gid in ids]
+              sources.append((None, MANAGERTEST_FILE))
+              for gid, rel in sources:
                   path = os.path.join(root, rel)
                   if not os.path.isfile(path):
                       continue
                   found = []
-                  if not GAME_ID.fullmatch(gid):
+                  if gid is not None and not GAME_ID.fullmatch(gid):
                       found.append("is in a folder whose name isn't a game id (lowercase letters, digits, - and _)")
                   try:
                       with open(path, encoding="utf-8") as f:
@@ -210,8 +227,21 @@ jobs:
                   if not isinstance(spec, dict):
                       problems.append((rel, "must hold one JSON object, such as {\"os\": [\"windows-latest\"], ...}"))
                       continue
-                  for key in sorted(set(spec) - set(KEYS)):
-                      found.append(f'has "{key}", which isn\'t one of the keys ({", ".join(KEYS)})')
+                  # base is the game whose code the check is about: the
+                  # game itself, or for the managertest file the one its
+                  # "game" names.
+                  base = gid
+                  allowed = KEYS
+                  if gid is None:
+                      allowed = KEYS + ("game",)
+                      base = spec.get("game")
+                      if not isinstance(base, str) or not GAME_ID.fullmatch(base) or not os.path.isdir(os.path.join(folder, base)):
+                          found.append('"game" must name a game in internal/games/, such as "minecraft"')
+                          base = None
+                      else:
+                          gid = base + "-manager"
+                  for key in sorted(set(spec) - set(allowed)):
+                      found.append(f'has "{key}", which isn\'t one of the keys ({", ".join(allowed)})')
                   for key in REQUIRED:
                       if key not in spec:
                           found.append(f'needs "{key}"')
@@ -269,6 +299,7 @@ jobs:
                       continue
                   games.append({
                       "id": gid,
+                      "base": base,
                       "os": labels,
                       "onDemand": on_demand,
                       "timeoutMinutes": minutes,
@@ -392,8 +423,12 @@ jobs:
           def touches(game, path):
               """Whether a changed file is the game's own: in its folder or its
               test's package, or its setup script."""
+              # managertest sits inside the manager's folder but is not the
+              # manager's code: only the check that is built in it counts it.
+              if path.startswith(MANAGERTEST_FOLDER) and not folder_of(game["package"]).startswith(MANAGERTEST_FOLDER):
+                  return False
               return (
-                  path.startswith(f"internal/games/{game['id']}/")
+                  path.startswith(f"internal/games/{game['base']}/")
                   or path.startswith(folder_of(game["package"]))
                   or path in game["setup"].values()
               )
@@ -447,7 +482,7 @@ jobs:
               by that game's own cells. internal/games/all itself still
               counts, so registering a game checks the manager-level games
               again."""
-              others = [g["id"] for g in games if g["id"] != game["id"]]
+              others = [g["base"] for g in games if g["base"] != game["base"]]
               found = set()
               for label in game["os"]:
                   folders, why = linked_folders(game["package"], GOOS[SYSTEMS[label.split("-")[0]]])
@@ -516,7 +551,10 @@ jobs:
                                   add(g, "everything may have changed")
                           continue
                       files = [p for p in files if counts(p)]
-                      shared = [p for p in files if p in SHARED_FILES or p.startswith(SHARED_FOLDERS)]
+                      # managertest is under internal/manager/ but its own
+                      # tests are not code every check goes through.
+                      shared = [p for p in files if p in SHARED_FILES
+                                or (p.startswith(SHARED_FOLDERS) and not p.startswith(MANAGERTEST_FOLDER))]
                       if shared:
                           notes.append(f"Compared with {against}, code every check uses changed ({shared[0]}), so every game is checked.")
                           for g in games:
@@ -534,11 +572,16 @@ jobs:
                               notes.append(f"{g['id']}: {why}, but it's checked only on demand: run this workflow by hand with big ticked.")
                           else:
                               add(g, why)
-                  elif word in by_id:
-                      if by_id[word]["onDemand"] and not big:
-                          errors.append(f'{word} is checked only on demand (a big download): tick "big" to run it.')
-                      else:
-                          add(by_id[word], "asked for")
+                  elif any(word in (g["id"], g["base"]) for g in games):
+                      # An id, or a game's name, which also asks for the
+                      # checks of that game that go through the manager.
+                      for g in games:
+                          if word not in (g["id"], g["base"]):
+                              continue
+                          if g["onDemand"] and not big:
+                              errors.append(f'{g["id"]} is checked only on demand (a big download): tick "big" to run it.')
+                          else:
+                              add(g, "asked for")
                   else:
                       known = ", ".join(sorted(by_id)) or "none"
                       errors.append(f'There\'s no game "{word}" with a realserver.json. The games are: {known}.')
