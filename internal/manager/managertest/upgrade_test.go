@@ -329,6 +329,9 @@ func (h *upgrade) start(program string, withFakes bool) {
 			h.t.Fatal(err)
 		}
 		h.log = f
+		// Windows can't delete a file that is still open: close it before
+		// the temporary folder is removed (cleanups run last-in first).
+		h.t.Cleanup(func() { f.Close() })
 	}
 	// A closed port: the update check finds nothing, quickly.
 	closed := freePort(h.t)
