@@ -133,9 +133,11 @@ func commandLine(p game.Plan, root string) string {
 	for _, a := range p.Args {
 		fmt.Fprintf(&b, "arg: %s\n", a)
 	}
-	fmt.Fprintf(&b, "dir: %s\noutput: %d\nconsole: %v\nsaveLine: %q\nreadyWait: %v\nrecord: server=%q port=%d password=%q\n",
-		p.Dir, p.Output, p.Console, p.SaveLine, p.ReadyWait, p.Record.Server, p.Record.Port, p.Record.Password)
-	return portable(b.String(), root)
+	fmt.Fprintf(&b, "dir: %s\noutput: %d\nconsole: %v\nsaveLine: SAVELINE\nreadyWait: %v\nrecord: server=%q port=%d password=%q\n",
+		p.Dir, p.Output, p.Console, p.ReadyWait, p.Record.Server, p.Record.Port, p.Record.Password)
+	// The save line holds a real backslash-r; portable() turns backslashes
+	// into slashes on Windows, so it is put in afterwards.
+	return strings.ReplaceAll(portable(b.String(), root), "SAVELINE", fmt.Sprintf("%q", p.SaveLine))
 }
 
 // TestPlanNewWorld: the server's own default file (as --genconfig wrote it

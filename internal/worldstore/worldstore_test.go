@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"valheim-easy-server/internal/game"
 	"valheim-easy-server/internal/worlds"
@@ -1083,7 +1084,9 @@ func TestCleanStaging(t *testing.T) {
 	if entries, _ := os.ReadDir(e.staging); len(entries) != 2 {
 		t.Fatalf("staging = %v", entries)
 	}
-	w.CleanStaging(0)
+	// A negative age: on Windows a folder made a moment ago can carry a
+	// time that isn't yet "older than zero", which made this test flaky.
+	w.CleanStaging(-time.Second)
 	if entries, _ := os.ReadDir(e.staging); len(entries) != 0 {
 		t.Fatalf("staging = %v", entries)
 	}

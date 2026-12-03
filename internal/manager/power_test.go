@@ -272,6 +272,10 @@ func TestKVMWakeKeepsAwake(t *testing.T) {
 	waitFor(t, "the computer to stay awake", 5*time.Second, func() bool {
 		return hasText(m, "wake", "The computer woke up. It stays awake")
 	})
+	// The two notes are written one after the other, so wait for the second.
+	waitFor(t, "the server to be started again", 5*time.Second, func() bool {
+		return hasText(m, "info", "Starting the server again once the network is back")
+	})
 	m.mu.Lock()
 	awake := m.wantAwakeLocked(time.Now().Add(wakeGrace - time.Minute))
 	m.mu.Unlock()
