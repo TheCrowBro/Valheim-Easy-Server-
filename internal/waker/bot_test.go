@@ -244,9 +244,9 @@ func TestWakeFromDiscord(t *testing.T) {
 	// The server is down: wake it.
 	f.interaction("i1", "Astrid")
 	f.wait(t, "the answer", func() bool { return has(f.replies, "⏰ Waking up the server computer for Astrid") })
-	for sent.Load() < 3 {
-		time.Sleep(10 * time.Millisecond)
-	}
+	// Bounded, so a missing packet fails the test instead of hanging the
+	// whole package until Go's 30-minute alarm.
+	f.wait(t, "three wake packets", func() bool { return sent.Load() >= 3 })
 	f.interaction("i2", "Bjorn")
 	f.wait(t, "the second answer", func() bool { return has(f.replies, "already waking up: Astrid asked just now") })
 	up.Store(true)

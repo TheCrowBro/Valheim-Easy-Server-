@@ -266,6 +266,9 @@ func snapshotWhere(dir string, crash bool) string {
 	if err != nil {
 		return "absent"
 	}
+	if len(lines) == 0 {
+		return "absent" // a folder with nothing of interest equals one that isn't there
+	}
 	sort.Strings(lines)
 	return strings.Join(lines, "\n")
 }
