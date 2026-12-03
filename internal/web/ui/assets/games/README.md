@@ -32,7 +32,7 @@ export default {
   id: 'minecraft',
   joinExtras(game, h) { return null; },        // extra nodes in How friends join, or null
   logClass(text) { return null; },             // 'join' | 'leave' | 'save' | 'warn' | null
-  feedIcons: { turned_away: 'user-x' },         // feed kind → icon name
+  feedIcons: { turned_away: 'userX' },         // feed kind → icon name
   worldsHelp: 'Your worlds are in …',           // where to find worlds on PC/Mac
   uploadAccept: '.zip',
   worldCard(world, game, h) { return null; },   // extra controls on a world card (Valheim: difficulty, mods)

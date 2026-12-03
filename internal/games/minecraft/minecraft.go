@@ -51,6 +51,11 @@ const (
 const defaultPort = 25565
 
 // Info describes the game for the panel, the manager and Discord.
+// EULA is the licence the owner accepts when adding Minecraft (the game
+// contract's Licensed). Without it Add a game never showed the box and
+// the server refused to start.
+func (Game) EULA() string { return "https://aka.ms/MinecraftEULA" }
+
 func (Game) Info() game.Info {
 	return game.Info{
 		ID:      ID,
