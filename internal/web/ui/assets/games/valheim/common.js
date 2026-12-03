@@ -42,12 +42,12 @@ export function serverRunning(game) {
 // fields of GET /api/status: mods, modsCode, lastSave, discord, platform.
 // The tab modules get the shell's app, so they read it from there. The
 // draw hooks only get the game's own entry, so they use the copy kept
-// here (from the last time a tab was drawn, or the app was asked), and
+// here (from the last time a tab was drawn, or a button asked the app), and
 // only while it is of the same run: the same job, world and state as the
 // game's entry, which is new on every refresh. Every start is a job, and
 // the mods and their code are fixed when the server starts, so a copy of
 // the same run has the right ones.
-const seen = { status: null, asked: 0, asking: false };
+const seen = { status: null };
 
 export function isLegacy(game) {
   return !!game && game.id === game.game;
@@ -65,16 +65,10 @@ export function legacyStatus(game, app) {
   const then = st && st.games.find((g) => g.id === game.id);
   const jobOf = (g) => (g.job ? g.job.id : 0);
   if (then && jobOf(then) === jobOf(game) && then.runningWorld === game.runningWorld && then.state === game.state) return st;
-  // The copy is of another run, or there is none yet: ask the app once in
-  // the background, so the next refresh draws from a copy of this run. That
-  // is one request each time the game starts a job (a start, a backup) or
-  // its state or world changes, and none once the game's own entry carries
-  // what the hooks need (game.mods, see modsOf).
-  if (!seen.asking && Date.now() - seen.asked > 3000) {
-    seen.asking = true;
-    seen.asked = Date.now();
-    api('/api/status').then(noteStatus, () => {}).finally(() => { seen.asking = false; });
-  }
+  // The copy is of another run, or there is none yet. A draw hook must not
+  // call the API, so it draws without it: the notices that need it show up
+  // on the next draw after a tab has noted the app's status, and at once
+  // when the game's own entry carries mods (game.mods, see modsOf).
   return null;
 }
 
@@ -84,7 +78,6 @@ export function legacyStatus(game, app) {
 export async function freshStatus() {
   try {
     noteStatus(await api('/api/status'));
-    seen.asked = Date.now();
   } catch { /* the shell shows that the app can't be reached */ }
   return seen.status;
 }
