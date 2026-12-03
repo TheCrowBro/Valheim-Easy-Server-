@@ -791,6 +791,14 @@ func TestSleepStopsAllAndRecordsResume(t *testing.T) {
 	lifeInstall(t, m, d)
 	lifeStartOnline(t, m, v)
 	lifeStartOnline(t, m, d)
+	// "Online" can come a moment before the start job is cleared, and
+	// going to sleep refuses while one runs: wait for it (this made the
+	// test fail once under load).
+	waitFor(t, "the start jobs to finish", 30*time.Second, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return !m.anyJobLocked()
+	})
 	rec := listen(m)
 	if err := m.Hibernate(""); err != nil {
 		t.Fatal(err)

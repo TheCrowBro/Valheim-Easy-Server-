@@ -234,7 +234,16 @@ func TestUpgradeFromOlderRelease(t *testing.T) {
 	}
 	h.mustBeGone(mcPID, "Minecraft after its stop")
 	h.mustBeAlive(pid, "Valheim after Minecraft stopped")
-	h.post("/api/system/quit", map[string]any{"stopServer": true})
+	if runtime.GOOS == "windows" {
+		// As in step 4: a Valheim that an app restart took over can't be
+		// sent Ctrl+C on Windows with this stand-in (the real-server cell
+		// proves the real Valheim's takeover stop), so end it first.
+		h.post("/api/server/force-stop", nil)
+		h.waitFor("Valheim to be force-stopped", 2*time.Minute, func(s *status) bool { return s.State == "stopped" })
+		h.post("/api/system/quit", map[string]any{"stopServer": true})
+	} else {
+		h.post("/api/system/quit", map[string]any{"stopServer": true})
+	}
 	h.waitExit()
 	h.mustBeGone(pid, "Valheim after quitting with stopServer")
 	if damaged := h.damaged(); len(damaged) > 0 {
