@@ -11,10 +11,10 @@ import (
 	"testing"
 )
 
-// importRe finds the files a module imports, so the test can check each
+// valheimImportRe finds the files a module imports, so the test can check each
 // one is really shipped inside the exe (a typo here would only show in the
 // browser, where the shell would silently fall back to no Valheim parts).
-var importRe = regexp.MustCompile(`(?m)^import\s[^'"]*['"]([^'"]+)['"]`)
+var valheimImportRe = regexp.MustCompile(`(?m)^import\s[^'"]*['"]([^'"]+)['"]`)
 
 // TestValheimModuleShips: Valheim's panel module and every file it imports
 // are embedded, and it exports the id the shell expects.
@@ -32,7 +32,7 @@ func TestValheimModuleShips(t *testing.T) {
 			t.Errorf("%s is not embedded: %v", p, err)
 			return
 		}
-		for _, m := range importRe.FindAllStringSubmatch(string(b), -1) {
+		for _, m := range valheimImportRe.FindAllStringSubmatch(string(b), -1) {
 			if !strings.HasPrefix(m[1], ".") {
 				t.Errorf("%s imports %q: only relative files are allowed (script-src 'self')", p, m[1])
 				continue
