@@ -212,6 +212,42 @@ under "Only the Windows CI cell can confirm" at the end, and
 - Busy computers print "Server overloaded. A tick took 829ms to complete."
   every few seconds; the Log page hides it.
 
+## The console reader and Windows (found in the dll; the Windows cell confirms)
+
+The first real-server runs on Windows (GitHub runs 45921304914 and
+45935038820) installed and started the server, held its ports, and then saw
+no save and not even "Handling Console Command" after the typed
+`/autosavenow`. The cause is how the server reads its console, not the pipe:
+
+- `ServerConsole.readAsync` in `VintagestoryLib.dll` reads the console's
+  input stream up to 1024 bytes at a time as UTF-8, and runs the text only
+  when it ends with `Environment.NewLine`: "\r\n" on Windows, "\n" on Linux
+  and the Mac. After a read that ends any other way it stops reading, for
+  good and without a word. So on Windows every line the app typed with "\n"
+  alone was lost, and so was everything typed after it. Linux was never hit,
+  which is why the Linux checks passed.
+- The text is trimmed before it runs, so a "\r" before the app's "\n" does no
+  harm anywhere: the adapter types every console line as its text, "\r" and
+  the app's "\n" (`endLine` in plan.go), which ends with the line ending on
+  every system. Ctrl+C needs no console, which is why the stop after a
+  takeover worked.
+- Output on Windows: lines end "\r\n", and .NET writes a redirected console in
+  its code page (the OEM one, 437 or 850 on most computers), so "ü" can
+  arrive as 0x81. The Monitor reads a line that isn't valid UTF-8 in the OEM
+  code page (`consoleText`, Windows only). The log file keeps the raw bytes.
+- The stand-in (`cmd/fakeserver/vintagestory.go`) reads its console by the
+  same rule, so on Windows the unit tests lose a "\n"-only line as the real
+  server does, and Conformance proves the app's lines run.
+
+What the next Windows run should show (the "console" subtest of
+`TestRealServer`, "FACTS:" lines): `/egsprobe-Jürgen` typed ending "\r\n"
+runs ("Handling Console Command /egsprobe-" once) and says how "ü" is spelled;
+`/autosavenow\r` runs and "World saved!" follows, so a "saved" event comes;
+`/autosavenow` ending "\n" alone does NOT run on Windows, nor does the save
+line typed after it (the test fails if either runs, meaning this section is
+wrong); the Ctrl+C stop still saves. The facts and save subtests now get
+their "saved" the same way.
+
 ## Stopping (settled on Linux; Windows in CI)
 
 - `/stop` on the console saves and stops (`first-run-no-config.log`).
