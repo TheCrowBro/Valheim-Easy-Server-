@@ -8,7 +8,7 @@
 import { h, morph, icon, api, toast, confirmDialog, copyText, setReopenHint } from './dom.js';
 import { load as loadModules, whenLoaded } from './games.js';
 import { gameState, isRunning, tile, legacyID, gameByID, listNames, countWord, enc } from './state.js';
-import { jobLine, restWord, isMac as macStatus, askNote } from './parts.js';
+import { restWord, askNote } from './parts.js';
 import { startGame } from './memory.js';
 import overview from './overview.js';
 import addGame from './addgame.js';
@@ -532,10 +532,5 @@ document.addEventListener('change', (e) => {
   const fn = A[el.dataset.action];
   if (fn) fn(el.dataset, el, e);
 });
-// For the old pages' modules, which stay in the tree until the Valheim
-// module has taken over what they did (they import these).
-export const stateInfo = gameState;
-export const isMac = () => macStatus(app.status);
-export { jobLine, restWord, tile };
 
 boot();
