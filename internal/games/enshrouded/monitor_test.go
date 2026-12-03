@@ -300,6 +300,11 @@ func TestMonitorDetails(t *testing.T) {
 		t.Errorf("the handle line gave %+v", evs)
 	}
 	evs := m.Line("[I 00:01:38,732] [server] Player 'Tom's Kid' logged in with Permissions:", now).Events
+	// A player in means the server is up, so "online" comes first when the
+	// log never said so (a log read from the middle).
+	if len(evs) == 2 && evs[0].Kind == "online" {
+		evs = evs[1:]
+	}
 	if len(evs) != 1 || evs[0].Name != "Tom's Kid" || evs[0].Account != "acct-Tom's Kid" {
 		t.Errorf("a name with an apostrophe, and no connection line: %+v", evs)
 	}
@@ -323,5 +328,53 @@ func TestMonitorDetails(t *testing.T) {
 	// Once stopping, the session line doesn't make it online again.
 	if evs := m.Line("[I 00:00:01,284] [Session] 'HostOnline' (up)!", now).Events; len(evs) != 0 {
 		t.Errorf("online while stopping: %+v", evs)
+	}
+}
+
+// On a real 1.0 server the session is up a second after the start and the
+// world is loaded ten seconds later; only then does the server answer
+// (the real-server runs on GitHub showed the app calling it online and
+// probing too early). "Online" is the world's Run state; a session that
+// never says Run is online after sessionFallback; a world that fails to
+// load never is.
+func TestMonitorOnlineWhenTheWorldRuns(t *testing.T) {
+	now := time.Now()
+	m := Game{}.New(testEnv(t)).Watch(game.Record{}, nil).(*monitor)
+	if l := m.Line("[I 00:00:01,284] [Session] 'HostOnline' (up)!", now); len(l.Events) != 0 {
+		t.Errorf("the session coming up said %q", kinds(l.Events))
+	}
+	m.Line("[I 00:00:01,300] [game_server] Switching state from Initialize to Load after 0.10 s", now)
+	if m.State().Ready {
+		t.Error("online while the world is still loading")
+	}
+	if l := m.Line("[I 00:00:11,000] [game_server] Switching state from LoadEcsScene to Run after 9.70 s", now); len(l.Events) != 1 || l.Events[0].Kind != "online" {
+		t.Errorf("the world running: %q", kinds(l.Events))
+	}
+
+	// No Run line: the session's fallback.
+	m = Game{}.New(testEnv(t)).Watch(game.Record{}, nil).(*monitor)
+	m.Line("[I 00:00:01,284] [Session] 'HostOnline' (up)!", now)
+	if evs := m.Tick(now.Add(sessionFallback - time.Second)); len(evs) != 0 {
+		t.Errorf("online too early: %q", kinds(evs))
+	}
+	if evs := m.Tick(now.Add(sessionFallback)); len(evs) != 1 || evs[0].Kind != "online" {
+		t.Errorf("the fallback: %q", kinds(evs))
+	}
+
+	// A world that fails to load stays offline, and says why.
+	m = Game{}.New(testEnv(t)).Watch(game.Record{}, nil).(*monitor)
+	m.Line("[I 00:00:01,284] [Session] 'HostOnline' (up)!", now)
+	if l := m.Line("[I 00:00:05,000] [game_server] Switching state from Load to Error after 3.00 s", now); len(l.Events) != 1 || l.Events[0].Kind != "load_failed" {
+		t.Errorf("a world that failed to load: %q", kinds(l.Events))
+	}
+	if evs := m.Tick(now.Add(time.Hour)); len(evs) != 0 {
+		t.Errorf("a failed world came online: %q", kinds(evs))
+	}
+	s := Game{}.New(testEnv(t)).(*server)
+	if h := s.ExitHint([]string{"[I 00:00:05,000] [game_server] Switching state from Load to Error after 3.00 s", "[I 00:00:05,100] [game_server] Switching state from Error to Destroy after 0.10 s"}); !strings.Contains(h, "couldn't load the world") {
+		t.Errorf("the exit hint: %q", h)
+	}
+	if h := s.ExitHint([]string{"[I 01:00:05,000] [game_server] Switching state from Run to Error after 3600 s"}); !strings.Contains(h, "stopped with an error") {
+		t.Errorf("the exit hint for a running world: %q", h)
 	}
 }

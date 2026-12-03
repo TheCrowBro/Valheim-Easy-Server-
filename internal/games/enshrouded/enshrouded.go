@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -214,14 +215,23 @@ func (s *server) ExitHint(tail []string) string {
 		return "The Enshrouded server refused its settings file (" + find(reConfigError)[1] + "). Check Enshrouded's settings, then start it again."
 	case find(reNoSteam) != nil:
 		return "The Enshrouded server couldn't connect to Steam. Check that this computer is online, then start it again."
-	case find(reLoadFailed) != nil:
+	case find(reLoadFailed) != nil, worldError(find(reWorldError), true):
 		return "The Enshrouded server couldn't load the world. Restore one of its backups on the Worlds page, then start it again."
+	case worldError(find(reWorldError), false):
+		return "The Enshrouded server's world stopped with an error. Start it again; if it stops again, restore one of the world's backups on the Worlds page."
 	case find(reSaveQuit) != nil || find(reSaveRetry) != nil:
 		// The server gives up after saves fail again and again; with
 		// nobody on, its retries are the only sign of it.
 		return "The Enshrouded server stopped after it couldn't save the world. Check that the disk isn't full and that no other program (a backup or antivirus program, for example) is holding its saves folder, then start it again."
 	}
 	return ""
+}
+
+// worldError says whether a world-state line (reWorldError's match, or nil)
+// is the world going into its Error state from a loading state (load true)
+// or from a running one (load false).
+func worldError(m []string, load bool) bool {
+	return m != nil && slices.Contains(loading, m[1]) == load
 }
 
 // memStore keeps the settings in memory when the instance has no Store
