@@ -1,75 +1,158 @@
-VALHEIM EASY SERVER
-===================
+EASY GAME SERVER
+================
 
-Run your own Valheim server on this computer, with a simple control panel
-right here on it. Friends who help look after the server use the same
-panel through an IP KVM or remote desktop.
+Run game servers for your friends on this computer, with a simple control
+panel right here on it. Several games can run at the same time. Friends who
+help look after the servers use the same panel through an IP KVM or remote
+desktop.
+
+(This app used to be called Valheim Easy Server. Only the name changed: the
+file names, folders and updates are the same, so an older copy keeps its
+worlds and settings and updates itself to this one.)
+
+
+THE GAMES
+---------
+Valheim, Minecraft (Java Edition), Terraria, Necesse, Vintage Story,
+Project Zomboid, Enshrouded, Core Keeper, Palworld, Satisfactory and
+Windrose. On Windows, the app can host all of them. Valheim is the one that
+has been running for a long time. The others are new, and marked "Preview"
+in the app: they are meant to work and are still being tried out with real
+servers, so tell the owner if anything looks wrong.
 
 
 SETTING UP (once, on the server computer)
 -----------------------------------------
-1. Make a folder for the server, for example   C:\Valheim Server
-   and put ValheimEasyServer.exe in it. Everything the server needs
-   (server files, worlds, backups, logs) is kept in that folder.
+1. Make a folder for the servers, for example   C:\Game Server
+   and put ValheimEasyServer.exe in it. (The file keeps its old name on
+   purpose.) Everything the servers need (server files, worlds, backups,
+   logs) is kept in that folder. If you already have a folder such as
+   C:\Valheim Server, keep using it.
 
 2. Double-click ValheimEasyServer.exe.
    If Windows says "Windows protected your PC", click "More info",
    then "Run anyway". (The app isn't signed by a software company.)
 
-3. The control panel opens in its own window. Click "Install the server"
-   and wait a few minutes. It downloads the free Valheim dedicated server
-   from Steam (about 1 GB). You don't need to own Valheim on this computer.
+3. The control panel opens in its own window. Click "+ Add a game", pick a
+   game and follow the steps. The app downloads the game's server and
+   anything it needs (for example Java), and asks for a server name, a
+   password and a world (a new one, or one from your own copy of the
+   game). Valheim's server is about 2 GB; you don't need to own the game
+   on this computer. The password is made for you: friends need it to join.
 
-4. Already have a world? Open "Worlds" and drop it on "Add a world"
-   (see ADDING A WORLD below). Otherwise the server makes a new one, or
-   click "Create a new world" there to name it and pick its mods.
+4. Click "Start" on the game. When it says "Online", friends can join: the
+   "How friends join" card on the game's Home page says how.
 
-5. Click "Start server". When it says "Online", friends can join with the
-   join code and password shown under "How friends join".
-
-6. Finish the checklist under "Setup on this computer" on the Home page:
+5. Finish the checklist under "Setup on this computer" on the game's Home
+   page:
    - Allow it through Windows Firewall (click Yes when Windows asks)
-   - Turn on Wake-on-LAN (so your IP KVM can wake the computer)
-   - Start this app with Windows
+   - Router ports for friends outside your home (the app tries this when
+     the game starts)
+   And under "App" in the sidebar:
+   - Sleep and waking: Turn on Wake-on-LAN (so your IP KVM can wake the
+     computer)
+   - App settings: Start this app when Windows starts
 
 Closing the window doesn't stop anything: the app stays next to the clock
-(the shield icon). Click the icon to open the control panel again. Right-click
-it for Start, Stop, Sleep and Close.
+(the shield icon). Click the icon to open the control panel again.
+Right-click it for three things: "Open the control panel", "Stop all games"
+(it asks first if anyone is playing) and "Quit". Quit closes the app and
+leaves running games running.
 
 
-NEW TO THE CONTROL PANEL?
--------------------------
-Click "Tutorial" on the Home page, right next to "Start server". In six
-short steps it shows how to set a world's difficulty and mods, start the
-server, join it from Valheim, stop it, switch worlds and let the computer
-rest.
+FINDING YOUR WAY AROUND THE CONTROL PANEL
+-----------------------------------------
+- "Overview" is the first page: the games you're playing now, then any other
+  game that is running, then the ones that aren't.
+- The sidebar lists the games in two lists you can open and close:
+  "Active" and "Inactive". Active has the games you've starred, and any
+  game that is running (an unstarred game is there only while it runs).
+  Inactive has the rest.
+- The star next to a game means "what we're playing now". You can star
+  several games. Starring a game also gives it its own Discord command (see
+  STARTING A GAME FROM DISCORD below).
+- Each game's page has tabs: Home, Worlds, Players, Stats, Mods (for games
+  that have mods), Settings and Log.
+- "+ Add a game" adds another game. A game you add isn't starred until you
+  star it. A game can be removed; its worlds are kept as a backup.
+- "App" at the bottom has Discord, Sleep and waking, and App settings.
+- Before a game starts, the app checks there's enough memory left. If there
+  isn't, it says so, and you can stop another game first, start anyway, or
+  cancel.
+- A game that nobody has been on for an hour stops by itself. That is on for
+  every game, and each game's Settings page can change it or turn it off.
 
 
-THE JOIN CODE IN DISCORD
-------------------------
-The join code changes each time the server starts. The app can post it in
-a Discord channel for you: in Settings, under Discord, turn on "Post the
-join code in Discord" and paste the channel's webhook link. To get it:
+HOW FRIENDS JOIN
+----------------
+Each game's Home page has a "How friends join" card with exactly what that
+game's friends do: the address, the password, and what they need installed.
+
+Friends outside your home need the game's ports open on your router. The app
+opens them by itself where the router allows it (look under "Router ports"
+in App settings, or on the game's Home page), and says whether it worked.
+If it couldn't, the card shows the steps for your router: open its page
+(usually http://192.168.1.1/), find Port Forwarding, and forward the ports
+shown to this computer. If your internet provider shares one internet
+address between many homes, friends outside can't reach a server here: ask
+the provider for a public IPv4 address. Games that join with a code (Valheim
+with crossplay) still work.
+
+Everyone needs the same game version as the server. The app updates each
+server before it starts, so friends just update their game.
+
+
+VALHEIM
+-------
+To play: open Valheim, go to Join Game and enter the join code (or the
+address) and the password from the control panel.
+
+With crossplay on (the default), friends use the 6-digit join code. It
+works for Steam, Xbox, PlayStation 5, Switch 2 and Game Pass players and
+needs no router setup. The code changes each time the server restarts.
+
+With crossplay off (Steam only), friends join by the address. Friends
+outside your home need UDP ports 2456-2457 forwarded to this computer. The
+app opens them for you where the router allows it.
+
+New to the control panel? Click "Tutorial" on Valheim's Home page, right
+next to "Start". It shows how to set a world's difficulty and mods, start
+the server, join it from Valheim, stop it, switch worlds and let the
+computer rest.
+
+
+DISCORD POSTS
+-------------
+Each game can post in a Discord channel when it's online, when it stops,
+and who died the most that day (if the game can tell). Valheim's post has
+the join code, which changes each time the server starts. Under "App",
+"Discord", the main channel takes a webhook link, and each game can have a
+channel of its own (a game without one posts in the main channel). To get a
+webhook link:
   1. In Discord, click the gear next to the channel's name (Edit Channel).
   2. Open Integrations and click Create Webhook (or Webhooks, then New
      Webhook).
   3. Click the new webhook, name it (for example Valheim) and click
      Copy Webhook URL.
-  4. Paste it in Settings, click "Send a test", look in the channel and
+  4. Paste it in the app, click "Send a test", look in the channel and
      save.
 You can also have it post the password (hidden as a spoiler: only for a
-channel that's just for your friends) and say when the server stops.
-At 23:59 it posts who died the most that day (if anyone played).
-When something changed since your friends last played, the post also
-says what to do first, for example "Before you join: update Valheim to
-1.0.21, install Plant Everything".
+channel that's just for your friends). When something changed since your
+friends last played, Valheim's post also says what to do first, for
+example "Before you join: update Valheim to 1.0.21, install Plant
+Everything".
 
 
-STARTING THE SERVER FROM DISCORD
---------------------------------
-Friends can type /valheim in your Discord to wake the computer and start
-the server. A small helper on your JetKVM does the waking. Set it up in
-Settings, under "Start the server from Discord":
+STARTING A GAME FROM DISCORD
+----------------------------
+Each starred game has its own command in your Discord: /valheim,
+/minecraft, /terraria and so on. Friends type it in that game's channel to
+wake the computer and start that game (only that game). A game that isn't
+starred has no command. If the computer is short of memory, the game doesn't
+start, and the bot says so.
+
+A small helper on your JetKVM does the waking. Set it up under "App",
+"Discord", "Start games from Discord":
   1. Make a Discord bot: on discord.com/developers/applications, click
      New Application, then Bot, then Reset Token, and paste the token
      in the app.
@@ -77,14 +160,14 @@ Settings, under "Start the server from Discord":
      Mode and paste the key the app shows into SSH Public Key.
   3. Click "Install on the JetKVM", then add the bot to your Discord
      server with the link the app shows.
-Choose "Sleep" under "Resting and waking up", and test it once: click
-Sleep, wait a minute and type /valheim in Discord.
+Then test it once: click Sleep, wait a minute and type a game's command in
+Discord.
 
 
-MODS
-----
-On the Worlds page, click "Add mods" (or "Change") on a world's card and
-tick the mods to play it with. "Create a new world" has the same list.
+VALHEIM MODS
+------------
+On Valheim's Worlds page, click "Add mods" (or "Change") on a world's card
+and tick the mods to play it with. "Create a new world" has the same list.
   - Riverheim: new landscapes with big continents and long rivers.
     For new worlds only: pick it under "Create a new world".
   - More World Locations: 190 new places to explore, from ruins and
@@ -121,9 +204,11 @@ update, a new or dropped mod, a new password), the Home page and the
 Discord post say what to do before joining, such as "update Seasonality
 to 3.8.6". The reminder stays until someone has joined.
 
+(Minecraft's mods are not part of the app yet.)
 
-ADDING A WORLD
---------------
+
+ADDING A WORLD (VALHEIM)
+------------------------
 1. On the PC where the world was played, press Windows + R, paste this and
    press Enter:
        %userprofile%\AppData\LocalLow\IronGate\Valheim\worlds_local
@@ -133,47 +218,51 @@ ADDING A WORLD
 2. Bring it to the server computer: on a USB stick, or zip it and send it
    through a chat or cloud drive, then download it there.
 
-3. In the control panel, open "Worlds" and drop the folder, the two files
-   or the zip onto "Add a world" (or click "Choose a world folder").
-   The app puts it in the right place by itself. It only asks if the
-   server already has a world with the same name, and it keeps a backup
+3. In the control panel, open Valheim's "Worlds" page and drop the folder,
+   the two files or the zip onto "Add a world" (or click "Choose a world
+   folder"). The app puts it in the right place by itself. It only asks if
+   the server already has a world with the same name, and it keeps a backup
    of anything it replaces.
 
-
-TO PLAY
--------
-Open Valheim, go to Join Game and enter the join code (or the address) and
-the password from the control panel.
+Other games have their own Worlds tab, where you can add, back up, restore
+and download their worlds in the same way.
 
 
 PLAYER RECORDS
 --------------
-The Players page shows who died the most, who lived the longest without
-dying, the quickest death, who played the most, the night owl and more,
-for today, this week or all time. The server only sees who joins, leaves
-and dies: crafting, damage and arrows happen in each player's own game,
-so they can't be counted.
+Valheim's Players page shows who died the most, who lived the longest
+without dying, the quickest death, who played the most, the night owl and
+more, for today, this week or all time. The server only sees who joins,
+leaves and dies: crafting, damage and arrows happen in each player's own
+game, so they can't be counted. Every game keeps its own players list, and
+the Overview shows who is online in every game.
 
 
 TAKING A COPY OF A WORLD
 ------------------------
-On the Worlds page, click "Download" on the world's card. A Save window
+On a game's Worlds page, click "Download" on the world's card. A Save window
 asks where to put the zip: through an IP KVM the file is saved on the
 server computer, so pick a cloud-drive folder (such as OneDrive) or a USB
-stick. A note inside the zip explains how to play the world on your own PC.
+stick. For Valheim, a note inside the zip explains how to play the world on
+your own PC.
 
 
-WAKING THE COMPUTER UP
-----------------------
+SLEEP AND WAKING THE COMPUTER UP
+--------------------------------
+"Sleep" (top right) saves every game that is running, stops it and puts the
+computer to sleep. The computer also sleeps by itself, but only when nobody
+is playing any game for the idle time you set under "App", "Sleep and
+waking", and nothing is downloading or backing up.
+
 After "Sleep", wake the computer with Wake-on-LAN from your IP KVM, or
-press its power button. If the server was running before, it starts again
-by itself. When the computer wakes up by itself (for Windows updates, say),
-the app lets it go back to sleep.
+press its power button. The games that were running start again by
+themselves after a Wake-on-LAN wake. When the computer wakes up by itself
+(for Windows updates, say), the app lets it go back to sleep.
 
-The address the KVM needs (the MAC address) is in Settings, under
-"Resting and waking up". The computer must be connected by a network
-cable. Friends can also wake it by typing /valheim in Discord, once that's
-set up (see STARTING THE SERVER FROM DISCORD above).
+The address the KVM needs (the MAC address) is under "App", "Sleep and
+waking". The computer must be connected by a network cable. Friends can
+also wake it by typing a game's command in Discord, once that's set up (see
+STARTING A GAME FROM DISCORD above): that starts only that game.
 
 The app only puts the computer to sleep for now (hibernation is turned off
 in this version). If Windows is set to hibernate a sleeping computer after
@@ -185,14 +274,16 @@ stops working once it does.
 UPDATES
 -------
 The app keeps itself up to date. Every hour it checks for a newer version
-on GitHub and installs it when nothing is in progress. The Valheim server
-keeps running while the app restarts, so nobody is disconnected, and the
-control panel window reconnects by itself a few seconds later.
+on GitHub and installs it when nothing is in progress. Games keep running
+while the app restarts, so nobody is disconnected, and the control panel
+window reconnects by itself a few seconds later. (Terraria's Windows server
+can only be stopped from its own console, so an automatic update waits until
+Terraria has stopped. It stops by itself after an hour with nobody on.)
 
-Settings, under "App updates", shows which version you have, with
-"Check now" and "Update now". If a new version ever fails to start, the
-app goes back to the previous one by itself. That previous version is also
-kept next to the app as ValheimEasyServer.exe.old.
+"App", "App settings" shows which version you have, with "Check now" and
+"Update now". If a new version ever fails to start, the app goes back to the
+previous one by itself. That previous version is also kept next to the app
+as ValheimEasyServer.exe.old.
 
 
 MORE HELP

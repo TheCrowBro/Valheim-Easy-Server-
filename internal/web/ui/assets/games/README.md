@@ -99,8 +99,9 @@ A tab module in `tabs` has the same shape as the shell's own pages:
   draw only from their arguments, and never call the API. A button they
   draw does its work when it is clicked.
 - **Plain words.** Texts follow the rest of the panel: short, plain English,
-  saying what to do. Until stream T's rename lands, a module that names the
-  app says "Valheim Easy Server".
+  saying what to do. A module that names the app says "Easy Game Server"
+  (`APP_NAME` in app.js); only a text that sends someone to the app on a Mac
+  uses the name the app really has in Applications, "Valheim Easy Server".
 - Every module passes `node --check` (CI checks every `.js` under
   `ui/assets`).
 

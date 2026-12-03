@@ -68,5 +68,5 @@ func wakeForNetwork() bool {
 // screen; this returns before that is answered.
 func EnableWakeOnLAN() error {
 	return runAdmin("/usr/bin/pmset -a womp 1",
-		"Valheim Easy Server wants to turn on Wake for network access, so it can be woken up over the network.")
+		"Easy Game Server wants to turn on Wake for network access, so it can be woken up over the network.")
 }
