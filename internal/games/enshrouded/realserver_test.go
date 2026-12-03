@@ -22,17 +22,20 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"valheim-easy-server/internal/a2s"
 	"valheim-easy-server/internal/game"
 	"valheim-easy-server/internal/game/gametest"
 	"valheim-easy-server/internal/platform"
@@ -99,13 +102,29 @@ func realFacts(t *testing.T, g game.Game) {
 		f.Close()
 		t.Logf("FACTS: the server's log opens plainly while it runs (it shares it for reading)")
 	}
-	portFacts(t, rec.PID, rec.Ports["query"])
+	udp := portFacts(t, rec.PID, rec.Ports["query"])
 
+	// The first real runs never got an answer from the query port on
+	// 127.0.0.1, so wait for one (the app's own probe, on loopback) for
+	// two minutes, then ask every other way too, to learn which one the
+	// server answers (FACTS.md, "The query port").
 	p := srv.(game.Prober)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	res, err := p.Probe(ctx, rec)
-	cancel()
-	t.Logf("FACTS: the query port's A2S answer: up %v, players %d, version %q, error %v", res.Up, res.Count, res.Version, err)
+	var res game.ProbeResult
+	var err error
+	waited := time.Now()
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		res, err = p.Probe(ctx, rec)
+		cancel()
+		if err == nil || time.Since(waited) > 2*time.Minute {
+			break
+		}
+		time.Sleep(2 * time.Second)
+	}
+	t.Logf("FACTS: the query port's A2S answer, %v after the world was online: up %v, players %d, version %q, error %v",
+		time.Since(waited).Round(time.Second), res.Up, res.Count, res.Version, err)
+	a2sFacts(t, rec, udp)
+	logFacts(t, rec.LogPath)
 	if err != nil || !res.Up || res.Count != 0 {
 		t.Errorf("the query port: %+v, %v", res, err)
 	}
@@ -339,7 +358,7 @@ func programFacts(t *testing.T, program string) {
 
 // portFacts records every port the server holds (netstat), to settle
 // whether it needs more than its one UDP port.
-func portFacts(t *testing.T, pid, query int) {
+func portFacts(t *testing.T, pid, query int) (udp []int) {
 	t.Helper()
 	for _, proto := range []string{"UDP", "TCP"} {
 		out, err := exec.Command("netstat", "-ano", "-p", proto).Output()
@@ -355,6 +374,105 @@ func portFacts(t *testing.T, pid, query int) {
 			}
 		}
 		t.Logf("FACTS: the server (query port %d) holds these %s ports: %q", query, proto, mine)
+		if proto == "UDP" {
+			for _, l := range mine {
+				// "UDP 0.0.0.0:28071 *:* 7596"
+				f := strings.Fields(l)
+				if i := strings.LastIndex(f[1], ":"); i >= 0 {
+					if n, err := strconv.Atoi(f[1][i+1:]); err == nil {
+						udp = append(udp, n)
+					}
+				}
+			}
+		}
+	}
+	return udp
+}
+
+// a2sFacts asks for the server's A2S_INFO every way it might answer, and
+// prints each result, so one run says which way works: on 127.0.0.1 and on
+// this computer's LAN addresses, on the query port, the port after it and
+// every other UDP port the server holds; the app's own query (a2s.Query,
+// which answers a challenge), and the raw packets, with no challenge and
+// with the one the server sends back.
+func a2sFacts(t *testing.T, rec game.Record, held []int) {
+	t.Helper()
+	query := rec.Ports["query"]
+	ports := []int{query, query + 1}
+	for _, p := range held {
+		if !slices.Contains(ports, p) {
+			ports = append(ports, p)
+		}
+	}
+	hosts := []string{"127.0.0.1"}
+	if addrs, err := net.InterfaceAddrs(); err == nil {
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+				hosts = append(hosts, n.IP.String())
+			}
+		}
+	}
+	for _, host := range hosts {
+		for _, port := range ports {
+			addr := net.JoinHostPort(host, strconv.Itoa(port))
+			ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+			info, err := a2s.Query(ctx, addr)
+			cancel()
+			if err != nil {
+				t.Logf("FACTS: A2S with the app's query at %s: no answer (%v)", addr, err)
+			} else {
+				t.Logf("FACTS: A2S with the app's query at %s: answered, name %q, players %d/%d, version %q, app id %d", addr, info.Name, info.Players, info.MaxPlayers, info.Version, info.AppID)
+			}
+			first := rawQuery(addr, nil)
+			t.Logf("FACTS: A2S raw, no challenge, at %s: %s", addr, describe(first))
+			if len(first) >= 5 && first[4] == 'A' && len(first) >= 9 {
+				t.Logf("FACTS: A2S raw, with the server's challenge, at %s: %s", addr, describe(rawQuery(addr, first[5:9])))
+			}
+			t.Logf("FACTS: A2S raw, with challenge ffffffff, at %s: %s", addr, describe(rawQuery(addr, []byte{0xff, 0xff, 0xff, 0xff})))
+		}
+	}
+}
+
+// rawQuery sends one A2S_INFO packet (with the challenge on its end when
+// given) and returns the first packet that comes back within 2 seconds
+// (nil when none does).
+func rawQuery(addr string, challenge []byte) []byte {
+	conn, err := net.Dial("udp", addr)
+	if err != nil {
+		return nil
+	}
+	defer conn.Close()
+	pkt := append([]byte("\xff\xff\xff\xffTSource Engine Query\x00"), challenge...)
+	conn.Write(pkt)
+	conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 4096)
+	n, err := conn.Read(buf)
+	if err != nil {
+		return nil
+	}
+	return buf[:n]
+}
+
+// describe says what an answer was: its kind byte and size, and the start.
+func describe(b []byte) string {
+	if len(b) < 5 {
+		return "no answer"
+	}
+	return fmt.Sprintf("%d bytes, kind %q, starts % x", len(b), b[4], b[:min(len(b), 16)])
+}
+
+// logFacts prints the lines of the server's log about Steam, the query
+// and the world's states, with their times, to show what the server did
+// before and after it answered.
+func logFacts(t *testing.T, path string) {
+	t.Helper()
+	for _, l := range strings.Split(readShared(t, path), "\n") {
+		l = strings.TrimSpace(l)
+		low := strings.ToLower(l)
+		if strings.Contains(l, "[game_server]") || strings.Contains(l, "[online]") || strings.Contains(low, "steam") ||
+			strings.Contains(low, "query") || strings.Contains(l, "[Session]") && !strings.Contains(l, "[session]") {
+			t.Logf("FACTS: log: %s", l)
+		}
 	}
 }
 

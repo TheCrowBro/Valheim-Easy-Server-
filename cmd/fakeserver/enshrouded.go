@@ -31,7 +31,9 @@ import (
 //     minutes of game time, silently, as 1.0 does) and when it stops;
 //   - answers Steam's A2S_INFO query on its one UDP port, queryPort, with
 //     the number of players on and slotCount;
-//   - says "[Session] 'HostOnline' (up)!" once friends can join;
+//   - says "[Session] 'HostOnline' (up)!" as its session comes up, then
+//     steps its world through its states, and is open for players when it
+//     says "Switching state from LoadEcsScene to Run";
 //   - logs each scripted player's connection, login (with the rights their
 //     group gives) and leave in the real server's words; "deny" is a
 //     player turned away because the server is full;
@@ -164,11 +166,21 @@ func runEnshrouded(s *Server) {
 		e.log("  m#0(128): up 0 (0), down 0 (0), remote 0 (0), limit 256, lost 0, ping 0 ms, EstablishingBaseline")
 		e.log("---------------------------------------")
 	})
-	s.Ready(e.stamp("[Session] 'HostOnline' (up)!"),
-		e.stamp("[Session] finished transition from 'Lobby' to 'Host_Online' (current='Host_Online')!"))
+	// The real 1.0 server brings its session up first, then loads the world
+	// (about ten seconds on a small one), and is only open for players
+	// once the world's state is Run (FACTS.md, "The lines the Monitor
+	// reads"). Ready comes with that line, as the real server's does.
+	e.log("[Session] 'HostOnline' (up)!")
+	e.log("[Session] finished transition from 'Lobby' to 'Host_Online' (current='Host_Online')!")
+	e.log("[game_server] Switching state from Invalid to Create after 0.00 s")
+	e.log("[game_server] Switching state from Create to Initialize after 0.00 s")
+	e.log("[game_server] Switching state from Initialize to Load after 0.10 s")
 	if e.saves >= 0 {
 		e.log(fmt.Sprintf("[server] Savegame deserialization took %.2f ms", 120+float64(e.saves)))
 	}
+	s.Sleep(time.Second)
+	e.log("[game_server] Switching state from Load to LoadEcsScene after 1.00 s")
+	s.Ready(e.stamp("[game_server] Switching state from LoadEcsScene to Run after 1.20 s"))
 }
 
 // path is a folder from the settings file: absolute, or relative to the

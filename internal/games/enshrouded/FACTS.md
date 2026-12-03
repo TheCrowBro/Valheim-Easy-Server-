@@ -106,7 +106,9 @@ All of them are in the 1.0 program's strings [X], unless the entry says otherwis
 
 | What | Line | Sources |
 |---|---|---|
-| ready | `[Session] 'HostOnline' (up)!` and `[Session] finished transition from 'Lobby' to 'Host_Online' (current='Host_Online')!` (`[%s] '%s' (%s)!`, `[%s] %s transition from '%s' to '%s' (current='%s')!`) | Keen's FAQ [K2]; [L1] (1.0), [L2] (2024); [H1][H3][H6] |
+| session up (not yet ready) | `[Session] 'HostOnline' (up)!` and `[Session] finished transition from 'Lobby' to 'Host_Online' (current='Host_Online')!` (`[%s] '%s' (%s)!`, `[%s] %s transition from '%s' to '%s' (current='%s')!`) | Keen's FAQ [K2]; [L1] (1.0), [L2] (2024); [H1][H3][H6] |
+| ready | `[game_server] Switching state from <old> to Run after 9.70 s`. The world's states, in the program, are Invalid, Create, Initialize, Load, LoadEcsScene, Run, Shutdown, Destroy and Error. **The Windows real runs on GitHub (2026-11-27, builds 26430253, SVN 1287369) show HostOnline 1 to 2 s after the start and the world loaded only about 11 s after it** (`[server] Savegame deserialization took 927.02 ms` at 00:00:11), so HostOnline is not "ready". The Run line's exact wording is from the program's strings, not yet from a real log: **a real run should print it** (the `FACTS: log:` lines). If no Run line comes, the Monitor says online 2 minutes after HostOnline | [X]; real runs 45921304914 and 45935038820 |
+| world failed | `[game_server] Switching state from <old> to Error`: from Invalid..LoadEcsScene it is a world that couldn't load, from Run an error while running | [X]; no real log |
 | session closed | `[Session] 'HostOnline' (down)!` | CompaBot's code [L1] |
 | build | `Game Version (SVN): 602428` (1.0.0.1 is 1267041 [G2]) | [L2][X] |
 | join | `[server] Player 'Legiterately' logged in with Permissions:`, then one line per right (`\t - CanAccessInventories`) | [L1] (1.0), [L2] (2024); [H1][H3] ("Lines observed live 2026-09-14") |
@@ -133,7 +135,9 @@ All of them are in the 1.0 program's strings [X], unless the entry says otherwis
 - The query port answers Steam's **A2S_INFO** with the player count. Kraken checked it directly: "The game port does answer A2S_INFO: verified directly on 2026-10-12" [H3]. Hosting tools rely on it: mornedhels counts players with A2S before an update or restart [H2], zephxs takes `player_count` from A2S_INFO to decide restarts [H5], and CompaBot counts on 15637 [L1].
 - CompaBot warns: "a server can answer the query with 0 while people are playing; the log's names win when it has any" [L1]. So the Monitor takes the A2S count when it is above the log's (it holds the computer awake), and never takes a named player off the list because of a 0.
 - So presence is **by name** (from the log) with the A2S count as a cross-check. Spec 5.7 said "presence count ... names only if a real log has them"; the real logs [L1][L2] and the live observations [H1][H3] have them.
-- A2S answers once the server has signed in to Steam; Steam's list shows the server then. If the log never says the server is online, the Monitor counts it as online after the query port has answered for a minute. That covers a log the app can't read and a reworded line. **verify, real check:** the A2S answer on Windows (`TestRealServer` prints it).
+- A2S answers once the server has signed in to Steam; Steam's list shows the server then. If the log never says the server is online, the Monitor counts it as online after the query port has answered for a minute. That covers a log the app can't read and a reworded line.
+- **What the Windows real runs showed (2026-11-27, runs 45921304914 and 45935038820):** the server holds `UDP 0.0.0.0:<queryPort>` (the port in the plan is the right one) plus two more UDP ports (`63595` and `63596` in one run, `54380` in the other: Steam's) and a TCP listener on 127.0.0.1 and outgoing TCP to Steam. **The app's A2S query on 127.0.0.1:queryPort got no answer**, for the whole 27 s of the conformance run and in the facts run. The app's first probes came right after HostOnline, 10 seconds before the world had loaded, and the check then stopped the server about 12 s after its start, so an answer that only starts once the world runs was never given the chance. That is the leading guess, not a fact. The other guesses: it answers only on the LAN address; only after Steam's login; only another port; a different packet. The check now asks every way (below).
+- **verify, next real run:** the `FACTS: A2S ...` lines. They try 127.0.0.1 and each LAN address, on the query port, query port + 1 and every UDP port the server holds, with the app's own query, with a raw query with no challenge, with the challenge the server sends back, and with challenge ffffffff, after waiting up to 2 minutes with the app's own probe. Reading them: if only the LAN address answers, the adapter's Probe must ask the LAN address too (change probe.go); if another port answers, Probe must ask that one; if none ever does, the Monitor's online comes from the Run line and the player count from the log alone (and Conformance's probe check, `Real`, needs a rule for it).
 
 ## 8. Saving and stopping
 
@@ -174,7 +178,7 @@ The adapter writes its own texts: the Help lines in the schema, the Join steps, 
 | Output Capture ("the console shows the log lines") | **GameLog**: the server writes its log only to its file | [H1][G1]; **real check** records standard output |
 | ready lines | settled as spec says | [K2][L1][L2] |
 | saves every 5 minutes | Keen's figure; 10 measured by one host; 1.0 logs no save line | [K2][G3][X] |
-| Probe: A2S on the query port (verify it answers) | it answers, with the count | [H3][H2][H5][L1]; **real check** prints the answer |
+| Probe: A2S on the query port (verify it answers) | **open**: the real server didn't answer on 127.0.0.1 in the first two runs (section 7); the next run settles it | [H3][H2][H5][L1]; **real check** prints every try |
 | Stop: Ctrl+C should reach it (verify it saves) | a console program that handles Ctrl+C and saves on the way out. Its log names the stop's reason: `Ctrl_C`, `Ctrl_Break`, `Close` or `Logoff`, the only reasons the program names (`Shutdown` and `SaveDataIssue` are reasons it gives players, section 2) | [X][L3][H1][H6][L1]; **real check** checks the files |
 | (not in 5.7) the server stopping by itself when it can't save | read from its retries and its save-error message to players, not from an exit reason; no real log shows it (section 8) | [L4][X]; no check can make it happen |
 | import no (verify) | no | [G3][K2] |
@@ -189,7 +193,7 @@ The adapter writes its own texts: the Help lines in the schema, the Join steps, 
 - how long a new world takes to come online;
 - that the log says HostOnline (it fails if the online event only came from the query port), and whether the log opens without sharing flags while the server runs;
 - every UDP and TCP port the server's PID holds;
-- the A2S answer (up, count 0, version);
+- the A2S answers, `FACTS: A2S ...` (above), and the log's `[game_server]`, `[online]`, Steam and query lines with their times (`FACTS: log:`);
 - the memory it uses with nobody on;
 - how long Ctrl+C takes, the log's last lines after it, the world's files after the first stop, and that a stop after a takeover saved again;
 - the settings file's keys after the server rewrote it, that the app's group and the name "Real check ✓" survived, and what is in the log's backup folder;
