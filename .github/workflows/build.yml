@@ -13,6 +13,19 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    # The R3 gate also runs the upgrade with a second game from older
+    # releases than the newest one (docs/dev/multigame/spec.md, 7.3): the
+    # lead names their build-N tags here, as they record them in
+    # docs/dev/multigame when each is released. Empty on every other run.
+    inputs:
+      upgrade_from:
+        description: 'Extra releases to upgrade from, build-N tags separated by commas (R2 builds, which warn about another game running)'
+        type: string
+        default: ''
+      upgrade_from_before_r2:
+        description: 'Extra releases from before R2 to upgrade from (R1, bed004b: build-N tags separated by commas)'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -221,6 +234,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_NUMBER: ${{ github.run_number }}
         run: ./.github/scripts/upgrade-test.ps1
+      # R3's part of the same upgrade (spec 7.3 steps 4 to 6): with a second
+      # game. The newest release (R2 until R3 is out) starts Valheim on a new
+      # folder and quits, leaving it running; this commit's app takes Valheim
+      # over (same process, same world and settings), makes servers.json with
+      # Valheim starred, and adds and starts a fake Minecraft beside it; then
+      # the old release is started over the folder again (it takes Valheim
+      # back, warns about Minecraft and leaves it alone), and this commit's
+      # app takes Minecraft over and stops it. The test is
+      # internal/manager/managertest/upgrade_test.go; it uses the stand-in
+      # servers, so it needs no download but the old release's program. At the
+      # R3 gate the lead also names R2's, R1's and bed004b's tags in this
+      # workflow's inputs, and the same steps run from each.
+      - name: Upgrade with a second game (the newest release, and the tags asked for, update to this commit with Valheim running, and back)
+        shell: bash
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTRA: ${{ inputs.upgrade_from }}
+          EXTRA_PRE_R2: ${{ inputs.upgrade_from_before_r2 }}
+        run: |
+          set -euo pipefail
+          asset=ValheimEasyServer.exe
+          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^build-[0-9]{1,9}$")) | ltrimstr("build-") | tonumber] | max | if . == null then empty else "build-\(.)" end')
+          test -n "$newest" || { echo "::error::No release to start from."; exit 1; }
+          from_release() {
+            local tag=$1 dir="$RUNNER_TEMP/r3-upgrade-$1"
+            [[ $tag =~ ^build-[0-9]{1,9}$ ]] || { echo "::error::\"$tag\" isn't a release tag such as build-29."; exit 1; }
+            rm -rf "$dir"; mkdir -p "$dir"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern "$asset" --pattern "$asset.sha256"
+            (cd "$dir" && sha256sum -c "$asset.sha256")
+            echo "::group::The upgrade with a second game, from $tag"
+            EGS_UPGRADE_FROM="$dir/$asset" go test -count=1 -timeout 25m -run '^TestUpgradeFromOlderRelease$' -v ./internal/manager/managertest/
+            echo "::endgroup::"
+          }
+          from_release "$newest"
+          for tag in ${EXTRA//,/ }; do from_release "$tag"; done
+          export EGS_UPGRADE_FROM_PRE_R2=1 # R1 and bed004b know nothing of another game's server
+          for tag in ${EXTRA_PRE_R2//,/ }; do from_release "$tag"; done
       - name: Package
         shell: pwsh
         run: Copy-Item "docs/READ-ME-FIRST.txt" dist/
@@ -330,6 +382,36 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_NUMBER: ${{ github.run_number }}
         run: .github/scripts/upgrade-test.sh
+      # R3's part of the same upgrade with a second game, as on Windows (see
+      # that job's step): the Mac twin, with the bare program in a plain folder.
+      - name: Upgrade with a second game (the newest release, and the tags asked for, update to this commit with Valheim running, and back)
+        timeout-minutes: 30
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXTRA: ${{ inputs.upgrade_from }}
+          EXTRA_PRE_R2: ${{ inputs.upgrade_from_before_r2 }}
+        run: |
+          set -euo pipefail
+          asset=ValheimEasyServer-mac
+          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
+            --jq '[.[].tagName | select(test("^build-[0-9]{1,9}$")) | ltrimstr("build-") | tonumber] | max | if . == null then empty else "build-\(.)" end')
+          test -n "$newest" || { echo "::error::No release to start from."; exit 1; }
+          from_release() {
+            local tag=$1 dir="$RUNNER_TEMP/r3-upgrade-$1"
+            [[ $tag =~ ^build-[0-9]{1,9}$ ]] || { echo "::error::\"$tag\" isn't a release tag such as build-29."; exit 1; }
+            rm -rf "$dir"; mkdir -p "$dir"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$dir" --pattern "$asset" --pattern "$asset.sha256"
+            (cd "$dir" && shasum -a 256 -c "$asset.sha256")
+            chmod +x "$dir/$asset"
+            xattr -d com.apple.quarantine "$dir/$asset" 2>/dev/null || true
+            echo "::group::The upgrade with a second game, from $tag"
+            EGS_UPGRADE_FROM="$dir/$asset" go test -count=1 -timeout 25m -run '^TestUpgradeFromOlderRelease$' -v ./internal/manager/managertest/
+            echo "::endgroup::"
+          }
+          from_release "$newest"
+          for tag in ${EXTRA//,/ }; do from_release "$tag"; done
+          export EGS_UPGRADE_FROM_PRE_R2=1 # R1 and bed004b know nothing of another game's server
+          for tag in ${EXTRA_PRE_R2//,/ }; do from_release "$tag"; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ValheimEasyServer-mac
@@ -350,6 +432,31 @@ jobs:
       contents: write
       actions: read # to see real-server.yml's runs
     steps:
+      # THE R3 GATE (docs/dev/multigame/spec.md, 7.4 and 8.2). R3 ships only
+      # this way, the way every release has since R1:
+      #  1. the lead merges the tested branch (release/r3) into the default
+      #     branch with git merge --no-ff, onto the default branch as it was
+      #     at the last release, so the merge's files are exactly that
+      #     branch's (checked below);
+      #  2. before that, the lead starts real-server.yml by hand on that
+      #     branch with games set to "all", and it must pass on the commit
+      #     that is merged in (the merge's second parent, checked below).
+      #     "all" is every game's cell on every system it runs on, so the
+      #     real-server matrix must pass for every game at the stage
+      #     "preview" (all ten new games) as well as Valheim, including the
+      #     manager-level Minecraft cell (minecraft-manager). One game's
+      #     failing cell fails the whole run, and no release follows;
+      #  3. Satisfactory's cell is on demand (a 15.5 GB download), which
+      #     "all" leaves out. This gate does not ask for it, so the lead
+      #     starts the run with the big games ticked, too, when Satisfactory
+      #     is among the games to ship (its run title then ends with "and
+      #     the big ones", which is still a run of all games below);
+      #  4. the upgrade steps in the windows and mac jobs above run on this
+      #     push as for every build, and the lead starts this workflow by
+      #     hand once with the extra releases named (R2, R1 and bed004b's
+      #     build-N tags) before merging, so a computer that was off during
+      #     R2 can go R1 -> R3 (spec 7.3).
+      #
       # A release is a --no-ff merge of the branch the lead tested, and the
       # real servers (real-server.yml, run by hand on that branch) must have
       # passed on exactly the commit merged in: the merge's second parent
