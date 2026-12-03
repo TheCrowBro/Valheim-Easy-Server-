@@ -296,7 +296,11 @@ func (m *minecraft) command(line string, viaRCON bool) string {
 		return m.listReply()
 	case "stop":
 		echo("Stopping the server")
-		m.s.post(m.stop) // after the answer has gone out
+		// The answer is written after this handler returns, on the RCON
+		// connection's own goroutine; a stop that runs at once can exit
+		// before it reaches the client (the occasional "closed the
+		// connection: EOF" on slow runners). A short pause lets it out.
+		m.s.post(func() { time.Sleep(300 * time.Millisecond); m.stop() })
 		return "Stopping the server"
 	case "save-all":
 		m.write()
