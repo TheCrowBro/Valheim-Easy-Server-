@@ -137,7 +137,7 @@ func FixFirewall(serverExe, appExe string, wake bool) error {
 	for _, p := range programs {
 		cmds = append(cmds, socketfilterfw+" --add "+shellQuote(p), socketfilterfw+" --unblockapp "+shellQuote(p))
 	}
-	return runAdmin(strings.Join(cmds, "; "), "Valheim Easy Server wants to let friends through the macOS firewall.")
+	return runAdmin(strings.Join(cmds, "; "), "Easy Game Server wants to let friends through the macOS firewall.")
 }
 
 // runAdmin runs a shell command as an administrator: macOS asks for the

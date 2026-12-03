@@ -126,7 +126,7 @@ jobs:
             Write-Host "Build number: $($status.app.build)"
             if ($status.app.build -ne [int]$env:VES_BUILD) { throw "The app says it's build $($status.app.build), not $env:VES_BUILD." }
             $page = (Invoke-WebRequest http://127.0.0.1:18456/ -UseBasicParsing).Content
-            if ($page -notmatch "Valheim Easy Server") { throw "The control panel page didn't load." }
+            if ($page -notmatch "Easy Game Server") { throw "The control panel page didn't load." }
             if ($p.HasExited) { throw "The app exited." }
           } finally {
             Get-Content (Join-Path $data "logs\app.log") -ErrorAction SilentlyContinue
@@ -319,7 +319,7 @@ jobs:
           # The program that is uploaded: build 0 on any branch but the default one.
           echo "Build number: $(echo "$status" | jq .app.build)"
           echo "$status" | jq -e --argjson b "$VES_BUILD" '.app.build == $b' > /dev/null || { echo "::error::The app's build number isn't $VES_BUILD."; exit 1; }
-          curl -fsS http://127.0.0.1:18456/ | grep -q "Valheim Easy Server"
+          curl -fsS http://127.0.0.1:18456/ | grep -q "Easy Game Server"
           pkill -f -- "--data $data" || true
       # From the newest real release to this commit and back, with a stand-in
       # Valheim server running throughout (docs/dev/multigame/spec.md, 7.3),

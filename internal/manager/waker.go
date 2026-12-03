@@ -813,7 +813,7 @@ func (m *Manager) PostWakerLink(what string) error {
 				" in its channel to start it (it needs someone who can manage the Discord server):\n" + waker.Invite(f.AppID, f.Setup.Guild)
 		}
 	case "key":
-		text = "🔑 Valheim Easy Server’s key for the JetKVM. Copy it into the JetKVM’s settings, under Advanced (Developer Mode), in SSH Public Key:\n```\n" + pub + "\n```"
+		text = "🔑 Easy Game Server’s key for the JetKVM. Copy it into the JetKVM’s settings, under Advanced (Developer Mode), in SSH Public Key:\n```\n" + pub + "\n```"
 	default:
 		return errors.New("Nothing to post.")
 	}
