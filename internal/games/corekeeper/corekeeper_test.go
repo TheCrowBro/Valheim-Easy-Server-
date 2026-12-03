@@ -518,3 +518,35 @@ func TestTakeoverKeepsGameID(t *testing.T) {
 		t.Errorf("the stop after the takeover didn't save")
 	}
 }
+
+// The server must not write into the owner's own Core Keeper folder (it
+// shares Unity's Pugstorm / Core Keeper identity), so the plan points its
+// profile folders into the instance and makes them.
+func TestPlanUsesPrivateHome(t *testing.T) {
+	s := Game{}.New(testEnv(t)).(*server)
+	env := s.extraEnv()
+	home := filepath.Join(s.env.Dirs.Root, "home")
+	var want []string
+	if runtime.GOOS == "windows" {
+		want = []string{"USERPROFILE=" + home}
+	} else {
+		want = []string{"HOME=" + home, "XDG_CONFIG_HOME=" + filepath.Join(home, ".config")}
+	}
+	for _, w := range want {
+		found := false
+		for _, e := range env {
+			found = found || e == w
+		}
+		if !found {
+			t.Errorf("env %v lacks %s", env, w)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(home, "AppData", "LocalLow")); err != nil {
+		t.Errorf("the private profile folder wasn't made: %v", err)
+	}
+	// The stand-in is the app's own program and needs none of this.
+	s.env.Fake = &game.Fake{}
+	if got := s.extraEnv(); got != nil {
+		t.Errorf("the stand-in got env %v", got)
+	}
+}
