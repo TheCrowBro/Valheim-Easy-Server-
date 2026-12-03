@@ -53,7 +53,11 @@ func TestRealServer(t *testing.T) {
 	// if the program still reaches the real one.
 	own := ownGameFolder()
 	before := snapshot(own)
+	crashBefore := crashSnapshot(own)
 	t.Cleanup(func() {
+		if after := crashSnapshot(own); after != crashBefore {
+			t.Logf("FACTS: the server's crash reporter wrote into %s (ignored: it holds no world or setting):\n%s", own, after)
+		}
 		after := snapshot(own)
 		if after == before {
 			t.Logf("FACTS: %s (the game's own folder) was not touched", own)
@@ -237,13 +241,24 @@ func ownGameFolder() string {
 
 // snapshot lists a folder's files with their sizes and times ("absent"
 // when it isn't there).
-func snapshot(dir string) string {
+// snapshot lists the files under dir with their sizes and times, leaving
+// out the Unity crash reporter's own bookkeeping (Sentry files): the real
+// Windows run showed the server writes those under the user's LocalLow
+// folder whatever the environment says (Windows asks the shell for the
+// folder, not USERPROFILE). They hold no world, setting or Game ID, so they
+// don't count as the server touching the owner's game; crashSnapshot lists
+// them for the FACTS line.
+func snapshot(dir string) string { return snapshotWhere(dir, false) }
+
+func crashSnapshot(dir string) string { return snapshotWhere(dir, true) }
+
+func snapshotWhere(dir string, crash bool) string {
 	var lines []string
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if info, err := d.Info(); err == nil && !d.IsDir() {
+		if info, err := d.Info(); err == nil && !d.IsDir() && strings.Contains(strings.ToLower(p), "sentry") == crash {
 			lines = append(lines, fmt.Sprintf("%s %d %s", p, info.Size(), info.ModTime().UTC().Format(time.RFC3339Nano)))
 		}
 		return nil
