@@ -105,6 +105,10 @@ type serverRun struct {
 	// stream that fills it in.
 	stdin    *os.File // console games: the app's end of the game's stdin pipe; nil after a takeover (2.11) (M3)
 	saveLine string   // console games: the line that saves without stopping (Plan.SaveLine), typed before the app exits (M3)
+	// consoleEnc is how the game reads its console (Plan.ConsoleEncoding);
+	// consoleOnly is Plan.StopsOnlyFromConsole.
+	consoleEnc  string
+	consoleOnly bool
 	// gameLog: the game writes its own log at rec.LogPath (Output GameLog),
 	// so the tail follows that file through rotations and copies each line
 	// into the run's own log, ownLog (M3). logSkip is what the tail skips of

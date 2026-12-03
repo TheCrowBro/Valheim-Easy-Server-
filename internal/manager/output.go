@@ -44,10 +44,12 @@ const probeFailWarn = 3
 
 // launched is what launch set up for a run beyond its process.
 type launched struct {
-	stdin    *os.File // a console game's end of its stdin pipe
-	saveLine string   // the console line that saves (Plan.SaveLine)
-	gameLog  bool     // Output GameLog: the game writes its own log
-	skip     logSkip  // what of that log is from before this run
+	stdin       *os.File // a console game's end of its stdin pipe
+	saveLine    string   // the console line that saves (Plan.SaveLine)
+	consoleEnc  string   // how the game reads its console (Plan.ConsoleEncoding)
+	consoleOnly bool     // the game stops only from its console (Plan.StopsOnlyFromConsole)
+	gameLog     bool     // Output GameLog: the game writes its own log
+	skip        logSkip  // what of that log is from before this run
 }
 
 // logSkip is what the tail skips of a log: from the start of file (when
@@ -114,6 +116,7 @@ func (m *Manager) launch(plan game.Plan) (*platform.Proc, launched, error) {
 		}
 		o.Stdin, o.Inherit = r, []*os.File{w}
 		stdinRead, l.stdin, l.saveLine = r, w, plan.SaveLine
+		l.consoleEnc, l.consoleOnly = plan.ConsoleEncoding, plan.StopsOnlyFromConsole
 	}
 	proc, err := startProgram(o)
 	// The game has its own copies of these now.
@@ -140,6 +143,7 @@ func (m *Manager) followSetup(run *serverRun, l *launched) {
 	inst := run.inst
 	if l != nil {
 		run.stdin, run.saveLine, run.gameLog, run.logSkip = l.stdin, l.saveLine, l.gameLog, l.skip
+		run.consoleEnc, run.consoleOnly = l.consoleEnc, l.consoleOnly
 	} else {
 		run.gameLog = writesOwnLog(inst, run.rec)
 	}
@@ -371,14 +375,20 @@ func (t *follower) close() {
 // and the step gives up after consoleTypeWait.
 func (m *Manager) typeLine(run *serverRun, line string) error {
 	m.mu.Lock()
-	w := run.stdin
+	w, enc := run.stdin, run.consoleEnc
 	m.mu.Unlock()
 	if w == nil {
 		return game.ErrNoConsole // no console: taken over after an app restart, or not a console game
 	}
+	// In the encoding the game reads: Terraria's Windows server reads
+	// UTF-16, and UTF-8 bytes would never be taken as a command.
+	b, err := game.ConsoleLine(enc, line)
+	if err != nil {
+		return err
+	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := io.WriteString(w, line+"\n")
+		_, err := w.Write(b)
 		done <- err
 	}()
 	select {
@@ -487,6 +497,11 @@ func (m *Manager) consoleInUseOfLocked(inst *instance) bool {
 	r := inst.run
 	if r == nil || r.stdin == nil {
 		return false
+	}
+	if r.consoleOnly {
+		// A new copy of the app can't stop it, so any update waits for as
+		// long as it runs.
+		return true
 	}
 	return r.state().Count > 0 || inst.info.Presence == game.Unknown || !m.presenceProvenLocked(inst)
 }

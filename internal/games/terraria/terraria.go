@@ -200,14 +200,21 @@ func (s *server) Worlds() game.Worlds { return s.worlds }
 
 func (s *server) Texts() game.Texts { return game.Texts{Players: "players", Player: "player"} }
 
-// Stop types "exit", which saves the world and ends the server. After a
+// Stop types "exit", which saves the world and ends the server (on Windows
+// as UTF-16LE, which Plan.ConsoleEncoding makes the app do). After a
 // takeover the app has no console to type it on, so the chain goes on to
-// Ctrl+C, which ends the Mac (and Linux) server at once without saving.
+// Ctrl+C, which ends the Mac (and Linux) server at once without saving. The
+// Windows server ignores Ctrl+C, so there that step only passes the time
+// the owner needs to choose Force stop, the manager's last resort.
 func (s *server) Stop(rec game.Record) []game.StopStep {
 	goos := runtime.GOOS
 	if s.env.Fake != nil {
-		// The stand-in behaves like the Mac and Linux servers everywhere.
+		// The stand-in behaves like the Mac and Linux servers everywhere,
+		// unless it was told to act like the Windows one.
 		goos = "fake"
+		if s.windowsConsole() {
+			goos = "windows"
+		}
 	}
 	return stopSteps(goos)
 }

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf16"
 )
 
 // Server is one running stand-in, as its personality sees it.
@@ -36,6 +37,7 @@ type Server struct {
 	closers   []io.Closer
 	ready     bool
 	onCommand func(line string)
+	utf16     bool // the console is read as UTF-16LE (ConsoleUTF16LE), as Terraria's Windows server does
 	onStop    func()
 	onStep    func(Step) bool
 	onCrash   func()
@@ -145,18 +147,60 @@ func (s *Server) OnCommand(f func(line string)) {
 	if !first {
 		return
 	}
-	go func() {
-		sc := bufio.NewScanner(os.Stdin)
-		for sc.Scan() {
-			line := strings.TrimSpace(sc.Text())
-			s.post(func() {
-				s.mu.Lock()
-				h := s.onCommand
-				s.mu.Unlock()
-				h(line)
-			})
+	s.mu.Lock()
+	wide := s.utf16
+	s.mu.Unlock()
+	lines := readConsoleLines
+	if wide {
+		lines = readConsoleLinesUTF16
+	}
+	go lines(os.Stdin, func(line string) {
+		s.post(func() {
+			s.mu.Lock()
+			h := s.onCommand
+			s.mu.Unlock()
+			h(line)
+		})
+	})
+}
+
+// ConsoleUTF16LE makes the console read UTF-16LE instead of UTF-8, as
+// Terraria's Windows server does. A line typed as UTF-8 then comes out as
+// meaningless characters and no command, as on the real server. Call it
+// before OnCommand.
+func (s *Server) ConsoleUTF16LE() {
+	s.mu.Lock()
+	s.utf16 = true
+	s.mu.Unlock()
+}
+
+// readConsoleLines reads UTF-8 lines until r ends.
+func readConsoleLines(r io.Reader, f func(line string)) {
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		f(strings.TrimSpace(sc.Text()))
+	}
+}
+
+// readConsoleLinesUTF16 reads lines of UTF-16LE text (a line feed is the
+// two bytes 0A 00) until r ends. A line of UTF-8 text decodes to other
+// characters and never matches a command, as on the real Windows server.
+func readConsoleLinesUTF16(r io.Reader, f func(line string)) {
+	br := bufio.NewReader(r)
+	var units []uint16
+	var pair [2]byte
+	for {
+		if _, err := io.ReadFull(br, pair[:]); err != nil {
+			return // the console ended; an unfinished line is dropped
 		}
-	}()
+		u := uint16(pair[0]) | uint16(pair[1])<<8
+		if u != '\n' {
+			units = append(units, u)
+			continue
+		}
+		f(strings.TrimSpace(string(utf16.Decode(units))))
+		units = units[:0]
+	}
 }
 
 // OnStop sets what Ctrl+C (or SIGTERM) does: normally save the world and

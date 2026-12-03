@@ -186,23 +186,53 @@ func (s *server) Plan(ctx context.Context, req game.PlanRequest) (game.Plan, err
 	}
 	dir, env := launch(program, goos)
 	s.Build() // notes the installed version for Join
+	wide := s.windowsConsole()
 	return game.Plan{
-		Exe:         program,
-		Args:        s.args(),
-		Dir:         dir,
-		Env:         env,
-		Output:      game.Capture,
-		LogPath:     req.LogPath,
-		Console:     true,
-		SaveLine:    "save",
-		ReadyWait:   wait,
-		Fingerprint: s.Fingerprint(req.Saved, req.World),
+		Exe:      program,
+		Args:     s.args(),
+		Dir:      dir,
+		Env:      env,
+		Output:   game.Capture,
+		LogPath:  req.LogPath,
+		Console:  true,
+		SaveLine: "save",
+		// The Windows server reads its console as UTF-16LE and ignores
+		// Ctrl+C (FACTS.md, 3): a line typed as UTF-8 is never read, and
+		// after an app restart only Force stop ends it.
+		ConsoleEncoding:      consoleEncoding(wide),
+		StopsOnlyFromConsole: wide,
+		ReadyWait:            wait,
+		Fingerprint:          s.Fingerprint(req.Saved, req.World),
 		Record: game.Record{
 			Server:   s.value(req.Saved, "serverName"),
 			Port:     port(req.Saved),
 			Password: req.Saved.Server["password"],
 		},
 	}, nil
+}
+
+// fakeWindowsEnv is the environment variable that makes the stand-in act
+// like the Windows server (cmd/fakeserver/terraria.go reads it too), so
+// tests and the dev mode can run the Windows console path on any system.
+const fakeWindowsEnv = "FAKESERVER_TERRARIA"
+
+// windowsConsole says whether the server behaves as the real Windows one:
+// it is the real Windows server, or the stand-in told to act like it. The
+// Mac and Linux servers read a plain UTF-8 console and end on Ctrl+C.
+func (s *server) windowsConsole() bool {
+	if s.env.Fake != nil {
+		return os.Getenv(fakeWindowsEnv) == "windows"
+	}
+	return runtime.GOOS == "windows"
+}
+
+// consoleEncoding is Plan.ConsoleEncoding for a server that is (or isn't) the
+// Windows one.
+func consoleEncoding(windows bool) string {
+	if windows {
+		return game.ConsoleUTF16LE
+	}
+	return ""
 }
 
 // writeFileAtomic writes a file whole or not at all, so a crash never

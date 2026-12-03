@@ -315,14 +315,20 @@ func (a *attachment) detach() {
 // reading would leave the write waiting, so it gives up after 5 seconds.
 func (a *attachment) typeLine(line string) error {
 	a.s.mu.Lock()
-	w := a.stdin
+	w, enc := a.stdin, a.s.plan.ConsoleEncoding
 	a.s.mu.Unlock()
 	if w == nil {
 		return game.ErrNoConsole
 	}
+	// In the encoding the game reads (Plan.ConsoleEncoding), as the app
+	// types it.
+	b, err := game.ConsoleLine(enc, line)
+	if err != nil {
+		return err
+	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := io.WriteString(w, line+"\n")
+		_, err := w.Write(b)
 		done <- err
 	}()
 	select {
