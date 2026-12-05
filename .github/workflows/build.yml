@@ -256,8 +256,10 @@ jobs:
         run: |
           set -euo pipefail
           asset=ValheimEasyServer.exe
-          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
-            --jq '[.[].tagName | select(test("^build-[0-9]{1,9}$")) | ltrimstr("build-") | tonumber] | max | if . == null then empty else "build-\(.)" end')
+          # The release to start from is the last one made before R3 (build-48, R2
+          # plus the Equipment and Quick Slots mod): the test needs a release that
+          # knows nothing of servers.json, and the newest release is R3 itself now.
+          newest=build-48
           test -n "$newest" || { echo "::error::No release to start from."; exit 1; }
           from_release() {
             local tag=$1 dir="$RUNNER_TEMP/r3-upgrade-$1"
@@ -393,8 +395,10 @@ jobs:
         run: |
           set -euo pipefail
           asset=ValheimEasyServer-mac
-          newest=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --exclude-pre-releases --limit 100 --json tagName \
-            --jq '[.[].tagName | select(test("^build-[0-9]{1,9}$")) | ltrimstr("build-") | tonumber] | max | if . == null then empty else "build-\(.)" end')
+          # The release to start from is the last one made before R3 (build-48, R2
+          # plus the Equipment and Quick Slots mod): the test needs a release that
+          # knows nothing of servers.json, and the newest release is R3 itself now.
+          newest=build-48
           test -n "$newest" || { echo "::error::No release to start from."; exit 1; }
           from_release() {
             local tag=$1 dir="$RUNNER_TEMP/r3-upgrade-$1"

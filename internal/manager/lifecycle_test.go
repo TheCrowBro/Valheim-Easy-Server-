@@ -942,6 +942,9 @@ func TestResumeWaitsForNetwork(t *testing.T) {
 			t.Fatal("a game started before the network was back and 30 s had passed")
 		}
 		lifeStep(t, m, clk, st, 38*time.Second)
+		// The start is begun by another goroutine once the clock passes
+		// 35 s, so wait for it (a slow Windows runner read it too early).
+		waitFor(t, "Valheim to start", 30*time.Second, func() bool { _, ok := st.get(v.id); return ok })
 		at, ok := st.get(v.id)
 		if !ok || at < 35*time.Second || at > 38*time.Second {
 			t.Fatalf("Valheim started at %v (started %v), want at about 35 s", at, ok)
