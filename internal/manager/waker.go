@@ -11,6 +11,7 @@ package manager
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -44,7 +45,13 @@ type wakerFile struct {
 	AppID   string     `json:"appId,omitempty"`   // the bot's Discord application
 	Bot     string     `json:"bot,omitempty"`     // its name in Discord
 	Setup   wakerSetup `json:"setup"`             // what the waker was installed with
-	At      time.Time  `json:"at,omitzero"`
+	// Secret is what the waker's /sleep request is signed with, made once
+	// (sleepSecretLocked) and sent to the waker with its settings.
+	Secret string `json:"secret,omitempty"`
+	// Last is the game that was last online, which /wake starts when no
+	// game is owed from before a sleep.
+	Last string    `json:"last,omitempty"`
+	At   time.Time `json:"at,omitzero"`
 }
 
 // wakerSetup is what a waker is installed with, apart from the token. It
@@ -61,6 +68,9 @@ type wakerSetup struct {
 	// waker set up with /valheim alone, as R2 and older apps set it up.
 	// Older apps ignore it in jetkvm.json (spec 1.3).
 	Games string `json:"games,omitempty"`
+	// Sleep is a short fingerprint of the secret the waker signs /sleep
+	// with, so a waker set up before there was one gets it.
+	Sleep string `json:"sleep,omitempty"`
 }
 
 // wakerState is the waker's side of the Manager, under its mu.
@@ -94,6 +104,10 @@ type wakerState struct {
 	// was busy or stopping: the waker's repeats may still start it, and
 	// once they are over the app tries one last time and says why not.
 	kept map[string]string
+	// sleepNonces are the /sleep requests answered lately (by nonce), so
+	// the waker's repeats of one request, or a recorded packet sent again
+	// within its time window, do nothing more.
+	sleepNonces map[string]time.Time
 
 	kickMu sync.Mutex    // guards kick, so starsChanged works with or without m.mu
 	kick   chan struct{} // the commands changed: wakerLoop updates the waker a little later
@@ -341,8 +355,30 @@ func (m *Manager) wakerPlan(ctx context.Context, token string) (waker.Config, wa
 	m.mu.Unlock()
 	setup.Query = "" // in the commands now
 	setup.Games = commandsPrint(cmds)
-	cfg := waker.Config{Token: token, MAC: setup.MAC, Guild: setup.Guild, Games: &cmds}
+	secret := m.sleepSecret()
+	sum := sha256.Sum256([]byte(secret))
+	setup.Sleep = hex.EncodeToString(sum[:4])
+	cfg := waker.Config{Token: token, MAC: setup.MAC, Guild: setup.Guild, Games: &cmds, Secret: secret}
 	return cfg, setup, nil
+}
+
+// sleepSecret is what /sleep requests are signed with, made the first time
+// it is needed and kept in jetkvm.json.
+func (m *Manager) sleepSecret() string {
+	m.mu.Lock()
+	secret := m.wk.file.Secret
+	if secret == "" {
+		b := make([]byte, 24)
+		if _, err := rand.Read(b); err != nil {
+			m.mu.Unlock()
+			return "" // no secret, no /sleep
+		}
+		secret = hex.EncodeToString(b)
+		m.wk.file.Secret = secret
+	}
+	m.mu.Unlock()
+	m.saveWaker()
+	return secret
 }
 
 // hookPlace is where a webhook posts, as Discord said, or why it couldn't.
@@ -1109,7 +1145,14 @@ func (m *Manager) wakePasswordLocked(inst *instance) bool {
 // m.mu held and must not block.
 type wakerObserver struct{ m *Manager }
 
-func (o wakerObserver) onReady(inst *instance)                {}
+// onReady: this is the game /wake starts next time. It is saved (jetkvm.json)
+// off this call, which holds m.mu.
+func (o wakerObserver) onReady(inst *instance) {
+	if o.m.wk.file.Last != inst.id {
+		o.m.wk.file.Last = inst.id
+		o.m.go_(o.m.saveWaker)
+	}
+}
 func (o wakerObserver) onEvent(inst *instance, ev game.Event) {}
 
 // onExit: the run a Discord request started is over. A server that dies

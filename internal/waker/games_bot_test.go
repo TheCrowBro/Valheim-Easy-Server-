@@ -89,7 +89,7 @@ func TestGameCommands(t *testing.T) {
 	run(t, b)
 	f.wait(t, "the two commands", func() bool {
 		c := f.commands["g1"]
-		return len(c) == 2 && c[0]["name"] == "valheim" && c[1]["name"] == "minecraft" &&
+		return len(c) == 3 && c[0]["name"] == "valheim" && c[1]["name"] == "minecraft" && c[2]["name"] == "wake" &&
 			c[1]["description"] == "Wake the server computer and start Minecraft" && c[1]["type"] == float64(1)
 	})
 
@@ -224,7 +224,7 @@ func TestGameCommandsChecked(t *testing.T) {
 		{ID: "corekeeper", Command: "corekeeper", Name: "Core Crew", Channel: "c6"}, // no description
 	}
 	cmds, skipped := Config{Games: &games}.commands()
-	if len(cmds) != 2 || cmds[0].Command != "minecraft" || cmds[1].Command != "corekeeper" || len(skipped) != 4 {
+	if len(cmds) != 3 || cmds[0].Command != "minecraft" || cmds[1].Command != "corekeeper" || cmds[2].Command != "wake" || len(skipped) != 4 {
 		t.Fatalf("commands %+v, skipped %q", cmds, skipped)
 	}
 	if d := cmds[0].Description; len([]rune(d)) != maxDescription || !strings.HasSuffix(d, "…") {
@@ -239,7 +239,7 @@ func TestGameCommandsChecked(t *testing.T) {
 		old[0].Name != "Viking Night" || skipped != nil {
 		t.Fatalf("an older app's command: %+v", old)
 	}
-	if label(cmds) != "/minecraft and /corekeeper" || label(nil) != "its commands" || label(old) != "/valheim" {
+	if label(cmds) != "/minecraft, /corekeeper and /wake" || label(nil) != "its commands" || label(old) != "/valheim" {
 		t.Errorf("labels: %q %q %q", label(cmds), label(nil), label(old))
 	}
 }
@@ -257,7 +257,7 @@ func TestGameCommandTimesOut(t *testing.T) {
 	b.send = func(net.HardwareAddr, []byte, string, []string) error { return nil }
 	b.query = func(context.Context, string) (Info, error) { return Info{}, errors.New("no answer") }
 	run(t, b)
-	f.wait(t, "the commands", func() bool { return len(f.commands["g1"]) == 2 })
+	f.wait(t, "the commands", func() bool { return len(f.commands["g1"]) == 3 })
 	f.commandIn("g1", "c1", "i1", "Astrid", "valheim")
 	f.wait(t, "the update", func() bool {
 		return has(f.edits, "tok-i1: ⚠️ **Viking Night** didn't answer within a minute. If the app couldn't start it, it says why above")
@@ -277,7 +277,7 @@ func TestGameWakePackets(t *testing.T) {
 	b.Config.Targets = []string{conn.LocalAddr().String()}
 	b.query = func(context.Context, string) (Info, error) { return Info{}, errors.New("no answer") }
 	run(t, b)
-	f.wait(t, "the commands", func() bool { return len(f.commands["g1"]) == 2 })
+	f.wait(t, "the commands", func() bool { return len(f.commands["g1"]) == 3 })
 	f.commandIn("g1", "c2", "i1", "Astrid", "minecraft")
 	buf := make([]byte, 200)
 	var tag []byte
@@ -295,5 +295,123 @@ func TestGameWakePackets(t *testing.T) {
 			t.Fatalf("the tag changed from %x to %x within one request", tag, got)
 		}
 		tag = got
+	}
+}
+
+// /wake works in any game's channel and sends the packet that asks for the
+// game played last; it needs no game of its own.
+func TestWakeLastGame(t *testing.T) {
+	f := newFakeDiscord(t, "secret")
+	b := gamesBot(t, f)
+	sent := &packets{}
+	b.send = sent.send
+	b.query = func(context.Context, string) (Info, error) { return Info{}, errors.New("no answer") }
+	run(t, b)
+	f.wait(t, "the commands", func() bool { return len(f.commands["g1"]) == 3 })
+
+	f.commandIn("g1", "elsewhere", "i1", "Astrid", "wake")
+	f.wait(t, "the refusal", func() bool {
+		return has(f.replies, "(only them) 🔒 /wake works in the channels the game servers post in.")
+	})
+	if sent.count(wol.LastGame) != 0 {
+		t.Fatal("woke the computer for a command typed in a channel that isn't a game's")
+	}
+
+	f.commandIn("g1", "c2", "i2", "Astrid", "wake")
+	f.wait(t, "the answer", func() bool { return has(f.replies, wakeText) })
+	waitN(t, "the wake packets", func() bool { return sent.count(wol.LastGame) >= 2 })
+	if sent.count("minecraft") != 0 || sent.count("valheim") != 0 || sent.requests(wol.LastGame) != 1 {
+		t.Errorf("packets by game %v", sent.by)
+	}
+}
+
+// A game can't take the names of the two commands that belong to no game.
+func TestGamesCantUseWakeOrSleep(t *testing.T) {
+	games := []GameCommand{
+		{ID: "minecraft", Command: "wake", Name: "Blocks", Channel: "c2"},
+		{ID: "valheim", Command: "sleep", Name: "Vikings", Channel: "c1"},
+		{ID: "terraria", Command: "terraria", Name: "Caves", Channel: "c3"},
+	}
+	cmds, skipped := Config{Games: &games}.commands()
+	if len(cmds) != 2 || cmds[0].Command != "terraria" || cmds[1].kind != kindWake || len(skipped) != 2 {
+		t.Fatalf("commands %+v, skipped %q", cmds, skipped)
+	}
+	// No games, no commands at all.
+	none := []GameCommand{}
+	if cmds, _ := (Config{Games: &none, Secret: "s"}).commands(); len(cmds) != 0 {
+		t.Fatalf("commands with no games: %+v", cmds)
+	}
+	// An older app's settings: /valheim alone, with no /wake or /sleep.
+	if cmds, _ := (Config{Query: "x", Secret: "s"}).commands(); len(cmds) != 1 || !cmds[0].legacy {
+		t.Fatalf("an older app's commands: %+v", cmds)
+	}
+}
+
+// /sleep exists only when the app gave the bot a secret, works only in a
+// game's channel, and sends a signed request that can't wake a computer.
+func TestSleepFromDiscord(t *testing.T) {
+	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	f := newFakeDiscord(t, "secret")
+	b := gamesBot(t, f)
+	b.Config.Secret = "hunter2"
+	b.Config.Targets = []string{conn.LocalAddr().String()}
+	b.sleepEvery = 10 * time.Millisecond
+	b.query = func(context.Context, string) (Info, error) { return Info{}, errors.New("no answer") }
+	run(t, b)
+	f.wait(t, "the commands", func() bool {
+		c := f.commands["g1"]
+		return len(c) == 4 && c[3]["name"] == "sleep"
+	})
+
+	f.commandIn("g1", "elsewhere", "i1", "Astrid", "sleep")
+	f.wait(t, "the refusal", func() bool {
+		return has(f.replies, "(only them) 🔒 /sleep works in the channels the game servers post in.")
+	})
+
+	f.commandIn("g1", "c1", "i2", "Astrid", "sleep")
+	f.wait(t, "the answer", func() bool { return has(f.replies, noSleepAsk) })
+	buf := make([]byte, 200)
+	var nonce string
+	for i := range 3 {
+		conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		n, _, err := conn.ReadFrom(buf)
+		if err != nil {
+			t.Fatalf("request %d: %v", i, err)
+		}
+		mac, got, ok := wol.ParseSleep(buf[:n], "hunter2", time.Now())
+		if !ok || mac.String() != "3c:07:54:5a:21:9f" {
+			t.Fatalf("request %d = %x", i, buf[:n])
+		}
+		if _, _, magic := wol.Target(buf[:n]); magic {
+			t.Fatal("a sleep request looks like a magic packet")
+		}
+		if nonce != "" && got != nonce {
+			t.Fatal("the nonce changed within one request")
+		}
+		nonce = got
+	}
+
+	// Asked again at once: told it was asked already, and nothing more is sent.
+	f.commandIn("g1", "c2", "i3", "Bjorn", "sleep")
+	f.wait(t, "the second answer", func() bool {
+		return has(f.replies, "😴 The server computer was already asked to go to sleep: Astrid asked just now.")
+	})
+	conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if n, _, err := conn.ReadFrom(buf); err == nil {
+		t.Fatalf("sent %d more bytes for a repeated /sleep", n)
+	}
+}
+
+// Without a secret there is no /sleep: the app wouldn't believe it.
+func TestNoSleepWithoutSecret(t *testing.T) {
+	g := []GameCommand{{ID: "valheim", Command: "valheim", Name: "V", Channel: "c1"}}
+	for _, c := range func() []slash { c, _ := Config{Games: &g}.commands(); return c }() {
+		if c.kind == kindSleep {
+			t.Fatal("/sleep offered with no secret")
+		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"valheim-easy-server/internal/discord"
+	"valheim-easy-server/internal/wol"
 )
 
 // GameCommand is one game's slash command.
@@ -28,12 +29,30 @@ type GameCommand struct {
 // slash is a command the bot registers and answers.
 type slash struct {
 	GameCommand
+	// kind is what the command does: start a game (the zero value), or one
+	// of the two commands that belong to no game.
+	kind kind
 	// legacy is the /valheim of a settings file from an app of R2 or
 	// before, which has no Games: it keeps today's texts, works in any
 	// channel, and its wake packets name no game (today's packet), which
 	// every app reads as a request for Valheim.
 	legacy bool
 }
+
+// kind is what a slash command does.
+type kind int
+
+const (
+	kindGame  kind = iota // starts its game
+	kindWake              // /wake: starts whichever game was played last
+	kindSleep             // /sleep: puts the server computer to sleep
+)
+
+// Names of the two commands that belong to no game. A game can't use them.
+const (
+	wakeCommand  = "wake"
+	sleepCommand = "sleep"
+)
 
 // reCommand is what Discord takes as the name of a command (lower case
 // only: Discord refuses capitals in a slash command's name).
@@ -52,10 +71,12 @@ func (c Config) commands() (cmds []slash, skipped []string) {
 		return []slash{{GameCommand: GameCommand{Command: commandName, Description: command["description"].(string),
 			Name: c.Name, Query: c.Query}, legacy: true}}, nil
 	}
-	seen := map[string]bool{}
+	seen := map[string]bool{wakeCommand: true, sleepCommand: true}
 	for _, g := range *c.Games {
 		why := ""
 		switch {
+		case g.Command == wakeCommand || g.Command == sleepCommand:
+			why = "is a name the bot keeps for its own command"
 		case !reCommand.MatchString(g.Command):
 			why = "isn't a name Discord takes for a command"
 		case seen[g.Command]:
@@ -73,7 +94,35 @@ func (c Config) commands() (cmds []slash, skipped []string) {
 		g.Description = describe(g)
 		cmds = append(cmds, slash{GameCommand: g})
 	}
+	if len(cmds) > 0 {
+		// /wake and /sleep work in the channels of the games above, which
+		// is where people already talk to the bot. /sleep needs the secret
+		// the app signs its request with: without one the app would ignore
+		// it, so the command isn't offered.
+		wake := GameCommand{ID: wol.LastGame, Command: wakeCommand, Name: "the last game",
+			Description: "Wake the server computer and start the game that was played last"}
+		cmds = append(cmds, slash{GameCommand: wake, kind: kindWake})
+		if strings.TrimSpace(c.Secret) != "" {
+			sleep := GameCommand{Command: sleepCommand, Name: "the server computer",
+				Description: "Put the server computer to sleep (its games save and stop first)"}
+			cmds = append(cmds, slash{GameCommand: sleep, kind: kindSleep})
+		}
+	}
 	return cmds, skipped
+}
+
+// channelOf reports whether channel is one of the game channels, where
+// /wake and /sleep work.
+func (c Config) channelOf(channel string) bool {
+	if c.Games == nil {
+		return false
+	}
+	for _, g := range *c.Games {
+		if g.Channel != "" && g.Channel == channel {
+			return true
+		}
+	}
+	return false
 }
 
 // describe is the command's description as Discord takes it: never empty,
@@ -140,6 +189,21 @@ func stillWakingText(s slash, by, ago string) string {
 
 func wrongChannelText(s slash) string {
 	return fmt.Sprintf("🔒 /%s works in <#%s>.", s.Command, s.Channel)
+}
+
+// Texts of /wake and /sleep.
+
+const (
+	wakeText   = "⏰ Waking the server computer and starting the game that was played last. It posts in its own channel when it's online."
+	noSleepAsk = "😴 Asking the server computer to go to sleep. The games on it save and stop first. If someone is still playing, the app says so in that game's channel and stays awake."
+)
+
+func wrongChannelWakeText(c slash) string {
+	return fmt.Sprintf("🔒 /%s works in the channels the game servers post in.", c.Command)
+}
+
+func stillAskedSleepText(by, ago string) string {
+	return fmt.Sprintf("😴 The server computer was already asked to go to sleep: %s asked %s.", discord.Escape(by), ago)
 }
 
 const wrongServerText = "🔒 This only works in the Discord server the game servers belong to."
