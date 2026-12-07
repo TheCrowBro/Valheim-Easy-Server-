@@ -14,8 +14,8 @@ WHICH GAMES A MAC CAN HOST
 --------------------------
 Valheim, Minecraft (Java Edition), Terraria and Necesse. Valheim is the one
 that has been running for a long time. The others are new, and marked
-"Preview" in the app: they are meant to work and are still being tried out
-with real servers, so tell the owner if anything looks wrong.
+"Preview" in the app: they should work but are still being tested with real
+servers, so tell the owner if anything looks wrong.
 
 The other games' servers only exist for Windows (Vintage Story, Project
 Zomboid, Enshrouded, Core Keeper, Palworld, Satisfactory and Windrose). They

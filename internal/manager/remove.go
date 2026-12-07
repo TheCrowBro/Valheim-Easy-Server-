@@ -145,7 +145,7 @@ func (m *Manager) hideLegacy(inst *instance) (int, error) {
 	hidden := m.isHiddenLocked(inst)
 	m.mu.Unlock()
 	if hidden {
-		return 0, fmt.Errorf("%s is removed from the panel already.", inst.short())
+		return 0, fmt.Errorf("%s has already been removed from the panel.", inst.short())
 	}
 	m.endStartWait(inst)
 	return m.startInstJob(inst, "remove", "Removing "+inst.short()+" from the panel", false, func(ctx context.Context, j *jobCtl) error {

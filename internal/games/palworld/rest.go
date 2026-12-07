@@ -137,7 +137,7 @@ func (c *restClient) getJSON(ctx context.Context, endpoint string, v any) error 
 		return err
 	}
 	if err := json.Unmarshal(b, v); err != nil {
-		return fmt.Errorf("Palworld's REST API gave an answer to %s the app can't read: %w", endpoint, err)
+		return fmt.Errorf("Palworld's REST API gave an answer to %s that the app can't read: %w", endpoint, err)
 	}
 	return nil
 }

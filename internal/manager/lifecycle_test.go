@@ -1408,7 +1408,7 @@ func TestCatalogAndAddChecks(t *testing.T) {
 	if _, err := m.AddGame(AddGameRequest{Game: "nosuchgame"}); err == nil {
 		t.Fatal("an unknown game was added")
 	}
-	if _, err := m.AddGame(AddGameRequest{Game: m.legacyID, ServerName: "x"}); err == nil || !strings.Contains(err.Error(), "added already") {
+	if _, err := m.AddGame(AddGameRequest{Game: m.legacyID, ServerName: "x"}); err == nil || !strings.Contains(err.Error(), "already been added") {
 		t.Fatalf("adding Valheim again = %v", err)
 	}
 
@@ -1425,7 +1425,7 @@ func TestCatalogAndAddChecks(t *testing.T) {
 	if entry == nil || entry.Settings["serverName"] != "Friends" || starred {
 		t.Fatalf("its servers.json entry = %+v, starred %v", entry, starred)
 	}
-	if _, err := m.AddGame(AddGameRequest{Game: "minecraft", ServerName: "Again", EULA: true, World: AddWorld{Mode: "new", Name: "Two"}}); err == nil || !strings.Contains(err.Error(), "added already") {
+	if _, err := m.AddGame(AddGameRequest{Game: "minecraft", ServerName: "Again", EULA: true, World: AddWorld{Mode: "new", Name: "Two"}}); err == nil || !strings.Contains(err.Error(), "already been added") {
 		t.Fatalf("adding Minecraft twice = %v", err)
 	}
 }

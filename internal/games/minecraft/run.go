@@ -142,7 +142,7 @@ func (s *server) Join(in game.JoinInput) game.Join {
 		on = in.State.Extra[extraAllowList] == allowOn
 	}
 	if on {
-		j.Steps = append(j.Steps, "If it says you're not white-listed, ask the server's owner to add you; they'll see an Allow button.")
+		j.Steps = append(j.Steps, "If it says you're not on the allow list, ask the server's owner to add you; they'll see an Allow button.")
 	}
 	if in.Router[roleGame] == "failed" {
 		j.Problem = fmt.Sprintf("Friends outside your home can't reach the server until the router forwards port %d (TCP) to this computer.", port)

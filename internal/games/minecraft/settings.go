@@ -100,7 +100,7 @@ func (s *server) Validate(sv game.Saved, world string) game.FieldErrors {
 		min, max int
 		msg      string
 	}{
-		{"maxPlayers", 1, 100, "Most players must be 1 to 100."},
+		{"maxPlayers", 1, 100, "Most players at once must be 1 to 100."},
 		{"viewDistance", 3, 32, "The view distance must be 3 to 32 chunks."},
 		{"memoryMB", 1024, 32768, "Give the server 1024 to 32768 MB."},
 	} {

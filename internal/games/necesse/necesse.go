@@ -215,7 +215,7 @@ func (s *server) ExitHint(tail []string) string {
 	case has("Unable to access jarfile", "Could not find or load main class", "Invalid or corrupt jarfile"):
 		return "Some of the Necesse server's files are missing or damaged. Click Repair to download them again."
 	case has("Could not reserve enough space", "Invalid maximum heap size", "Too small maximum heap"):
-		return "Java couldn't have the memory Necesse's settings give it. Lower \"Java memory\" in Necesse's settings, or close other programs."
+		return "Java couldn't get the memory Necesse's settings give it. Lower \"Java memory\" in Necesse's settings, or close other programs."
 	case has("java.lang.OutOfMemoryError"):
 		return "The Necesse server ran out of memory. Raise \"Java memory\" in Necesse's settings."
 	case has("Invalid world path"):

@@ -127,7 +127,7 @@ func (s *server) Plan(ctx context.Context, req game.PlanRequest) (game.Plan, err
 		// first start stopped early (worldStore.Exists): it must be started
 		// as new, with the mode and seed it was made for.
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {
-			return game.Plan{}, fmt.Errorf("The world %q hasn't been made yet: the start that was to make it stopped before the server got that far. Make it again as a new world on the Worlds page.", req.World)
+			return game.Plan{}, fmt.Errorf("The world %q hasn't been made yet: the start that would have made it stopped before the server got that far. Make it again as a new world on the Worlds page.", req.World)
 		}
 		return game.Plan{}, fmt.Errorf("The world %q isn't in Core Keeper's saves folder any more. Restore one of its backups on the Worlds page, or make a new world.", req.World)
 	default:

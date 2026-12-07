@@ -231,7 +231,7 @@ function wakerCard(app) {
     h('div', { class: 'card-head' }, icon('power'), h('h2', null, 'Start games from Discord'), wk && wk.on ? h('span', { class: 'badge good' }, 'On') : null),
     h('p', { class: 'text-2', style: { marginBottom: '12px' } }, 'Each starred game gets its own command in Discord, named after the game, that works in that game’s channel. ',
       'If this computer is asleep it wakes up, and only that game starts. A small helper on your JetKVM, which is always on, does the waking.',
-      wk && (wk.commands || []).length ? [' Right now: ', commandList(), '.'] : null),
+      wk && (wk.commands || []).length ? [' Right now: ', commandList(), '. ', h('b', null, '/cmnd wake'), ' wakes the computer and starts the game played last; ', h('b', null, '/cmnd sleep'), ' puts it to sleep when nobody is playing.'] : null),
     !wk ? h('p', { class: 'muted' }, 'Loading…') : [
       wk.busy && !wkBusy ? callout('info', 'clock', h('p', null, 'The app is updating the waker on the JetKVM…')) : null,
       ...wakePrereqs(app.status, wk.on),

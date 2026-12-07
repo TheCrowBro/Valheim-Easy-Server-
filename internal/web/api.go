@@ -831,7 +831,7 @@ func (s *Server) openFolder(w http.ResponseWriter, r *http.Request) {
 	dirs := map[string]string{"worlds": p.Worlds, "backups": p.Backups, "logs": p.Logs, "server": p.Server, "data": p.Data, "saves": p.Save}
 	dir, okDir := dirs[body.Which]
 	if !okDir {
-		writeErr(w, http.StatusBadRequest, "unknown folder")
+		writeErr(w, http.StatusBadRequest, "That folder is not recognised.")
 		return
 	}
 	if err := platform.OpenFolder(dir); err != nil {
