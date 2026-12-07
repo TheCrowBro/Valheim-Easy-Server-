@@ -29,6 +29,7 @@ import (
 	"valheim-easy-server/internal/jetkvm/fakekvm"
 	"valheim-easy-server/internal/platform"
 	"valheim-easy-server/internal/servers"
+	"valheim-easy-server/internal/stats"
 	"valheim-easy-server/internal/waker"
 	"valheim-easy-server/internal/wol"
 )
@@ -840,8 +841,9 @@ func TestWakeLastGame(t *testing.T) {
 	useRequests(t, r)
 
 	m.hearWakeSignals(&scriptedConn{reads: []any{wol.PacketFor(mac, []byte("lg0001"), wol.LastGame)}})
-	if got := r.list(); len(got) != 0 {
-		t.Fatalf("started %q with no game played yet", got)
+	// Nothing has run yet: Valheim, which is starred from the start.
+	if got, want := r.list(), []string{m.legacyID + "/lg0001"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("starts asked for with no game played yet: %q, want %q", got, want)
 	}
 
 	m.mu.Lock()
@@ -851,7 +853,7 @@ func TestWakeLastGame(t *testing.T) {
 		wol.PacketFor(mac, []byte("lg0002"), wol.LastGame),
 		wol.PacketFor(mac, []byte("lg0002"), wol.LastGame), // the waker's repeat
 	}})
-	if got, want := r.list(), []string{"minecraft/lg0002"}; !reflect.DeepEqual(got, want) {
+	if got, want := r.list(), []string{m.legacyID + "/lg0001", "minecraft/lg0002"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("starts asked for: %q, want %q", got, want)
 	}
 
@@ -860,13 +862,59 @@ func TestWakeLastGame(t *testing.T) {
 	m.resumeSet = []string{m.legacyID, "minecraft"}
 	m.mu.Unlock()
 	m.hearWakeSignals(&scriptedConn{reads: []any{wol.PacketFor(mac, []byte("lg0003"), wol.LastGame)}})
-	want := []string{"minecraft/lg0002", m.legacyID + "/lg0003", "minecraft/lg0003"}
+	want := []string{m.legacyID + "/lg0001", "minecraft/lg0002", m.legacyID + "/lg0003", "minecraft/lg0003"}
 	if got := r.list(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("starts asked for: %q, want %q", got, want)
 	}
 }
 
-// The game that comes online is the one /wake starts next time.
+// With no game remembered as the last one online (an app just updated), /cmnd
+// wake starts the game that ran most recently by its history, else the starred
+// game, else none.
+func TestWakeLastGameFallsBack(t *testing.T) {
+	mac := localMAC()
+	if mac == nil {
+		t.Skip("no network adapter with an address")
+	}
+	env := setupGames(t, []string{"minecraft", "palworld"})
+	m := env.m
+	r := &requests{}
+	useRequests(t, r)
+	wake := func(tag string) {
+		m.hearWakeSignals(&scriptedConn{reads: []any{wol.PacketFor(mac, []byte(tag), wol.LastGame)}})
+	}
+
+	// Palworld ran a week ago and Minecraft yesterday: Minecraft.
+	now := time.Now()
+	for id, ago := range map[string]time.Duration{"palworld": 7 * 24 * time.Hour, "minecraft": 24 * time.Hour} {
+		inst, _ := m.instanceByID(id)
+		inst.history = stats.NewHistory(10)
+		inst.history.Add(stats.Sample{T: now.Add(-ago).UnixMilli(), Running: true})
+	}
+	wake("fb0001")
+	if got, want := r.list(), []string{"minecraft/fb0001"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("with history, starts asked for: %q, want %q", got, want)
+	}
+
+	// No history at all, one game starred: that one.
+	for _, id := range []string{"minecraft", "palworld"} {
+		inst, _ := m.instanceByID(id)
+		inst.history = stats.NewHistory(10)
+	}
+	m.history = stats.NewHistory(10)
+	if err := m.SetStar(m.legacyID, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetStar("palworld", true); err != nil {
+		t.Fatal(err)
+	}
+	wake("fb0002")
+	if got, want := r.list(), []string{"minecraft/fb0001", "palworld/fb0002"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("with a star, starts asked for: %q, want %q", got, want)
+	}
+}
+
+// The game that comes online is the one /cmnd wake starts next time.
 func TestLastGameIsRemembered(t *testing.T) {
 	env := setupGames(t, []string{"minecraft"})
 	m := env.m

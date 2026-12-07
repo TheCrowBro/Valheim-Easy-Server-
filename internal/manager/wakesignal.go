@@ -107,6 +107,14 @@ func (m *Manager) wakeLast(tag string) {
 	if len(ids) == 0 && m.wk.file.Last != "" {
 		ids = []string{m.wk.file.Last}
 	}
+	if len(ids) == 0 {
+		// This copy hasn't seen a game come online yet (it began to remember
+		// that in build 71): the one that ran most recently, by its saved
+		// history, or else the starred game.
+		if id := m.lastRanGameLocked(); id != "" {
+			ids = []string{id}
+		}
+	}
 	m.mu.Unlock()
 	started := 0
 	for _, id := range ids {
@@ -122,6 +130,42 @@ func (m *Manager) wakeLast(tag string) {
 		m.mu.Unlock()
 		m.holdAwake()
 	}
+}
+
+// lastRanGameLocked is the game that ran most recently, by the history each
+// game keeps (games/<id>/history.json, and the legacy game's), when none is
+// remembered as the last one online. With no history at all, it is the
+// first starred game. "" when there is neither.
+func (m *Manager) lastRanGameLocked() string {
+	best, bestAt := "", time.Time{}
+	m.eachInstance(func(inst *instance) {
+		if inst.srv == nil || inst.foreign != "" || m.isHiddenLocked(inst) || m.isDisabledLocked(inst) {
+			return
+		}
+		h := inst.history
+		if inst.legacy || h == nil {
+			h = m.history
+		}
+		if h == nil {
+			return
+		}
+		samples := h.Since(time.Now().AddDate(0, -3, 0))
+		for i := len(samples) - 1; i >= 0; i-- {
+			if samples[i].Running {
+				if at := time.UnixMilli(samples[i].T); at.After(bestAt) {
+					best, bestAt = inst.id, at
+				}
+				break
+			}
+		}
+	})
+	if best != "" {
+		return best
+	}
+	for _, p := range m.wakerPicksLocked() {
+		return p.inst.id
+	}
+	return ""
 }
 
 // sleepRequest reads a /cmnd sleep request from the waker: signed with the
