@@ -825,3 +825,147 @@ func TestWakeReplyText(t *testing.T) {
 		t.Error("the commands' fingerprint isn't stable")
 	}
 }
+
+// /cmnd wake asks for the game played last: the games owed from before a sleep,
+// else the one that was last online; with none known it only keeps the
+// computer awake. A newer waker's request is read once, however it repeats.
+func TestWakeLastGame(t *testing.T) {
+	mac := localMAC()
+	if mac == nil {
+		t.Skip("no network adapter with an address")
+	}
+	env := setupGames(t, []string{"minecraft"})
+	m := env.m
+	r := &requests{}
+	useRequests(t, r)
+
+	m.hearWakeSignals(&scriptedConn{reads: []any{wol.PacketFor(mac, []byte("lg0001"), wol.LastGame)}})
+	if got := r.list(); len(got) != 0 {
+		t.Fatalf("started %q with no game played yet", got)
+	}
+
+	m.mu.Lock()
+	m.wk.file.Last = "minecraft"
+	m.mu.Unlock()
+	m.hearWakeSignals(&scriptedConn{reads: []any{
+		wol.PacketFor(mac, []byte("lg0002"), wol.LastGame),
+		wol.PacketFor(mac, []byte("lg0002"), wol.LastGame), // the waker's repeat
+	}})
+	if got, want := r.list(), []string{"minecraft/lg0002"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("starts asked for: %q, want %q", got, want)
+	}
+
+	// Games owed from before a sleep come first, all of them.
+	m.mu.Lock()
+	m.resumeSet = []string{m.legacyID, "minecraft"}
+	m.mu.Unlock()
+	m.hearWakeSignals(&scriptedConn{reads: []any{wol.PacketFor(mac, []byte("lg0003"), wol.LastGame)}})
+	want := []string{"minecraft/lg0002", m.legacyID + "/lg0003", "minecraft/lg0003"}
+	if got := r.list(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("starts asked for: %q, want %q", got, want)
+	}
+}
+
+// The game that comes online is the one /wake starts next time.
+func TestLastGameIsRemembered(t *testing.T) {
+	env := setupGames(t, []string{"minecraft"})
+	m := env.m
+	inst, err := m.instanceByID("minecraft")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	wakerObserver{m}.onReady(inst)
+	last := m.wk.file.Last
+	m.mu.Unlock()
+	if last != "minecraft" {
+		t.Fatalf("last game = %q", last)
+	}
+	waitFor(t, "jetkvm.json to be saved", 5*time.Second, func() bool {
+		b, _ := os.ReadFile(m.dataFile("jetkvm.json"))
+		return strings.Contains(string(b), `"last": "minecraft"`)
+	})
+}
+
+// /cmnd sleep puts the computer to sleep when its request is signed with the
+// app's secret, once however often the waker repeats it. A wrong secret, an
+// old request, or a plain magic packet does nothing.
+func TestSleepFromDiscord(t *testing.T) {
+	mac := localMAC()
+	if mac == nil {
+		t.Skip("no network adapter with an address")
+	}
+	env := setupGames(t, []string{"minecraft"})
+	m := env.m
+	m.mu.Lock()
+	m.wk.file.Secret = "hunter2"
+	m.mu.Unlock()
+	rested := func() int32 { return env.slept.Load() + env.hibernated.Load() }
+
+	now := time.Now()
+	m.hearWakeSignals(&scriptedConn{reads: []any{
+		wol.SleepPacket(mac, "wrong", now, []byte("nonce1")),
+		wol.SleepPacket(mac, "hunter2", now.Add(-time.Hour), []byte("nonce2")),
+		wol.Packet(mac, []byte("tag001")),
+	}})
+	time.Sleep(300 * time.Millisecond)
+	if rested() != 0 {
+		t.Fatal("went to sleep for a request that wasn't valid")
+	}
+
+	p := wol.SleepPacket(mac, "hunter2", now, []byte("nonce3"))
+	m.hearWakeSignals(&scriptedConn{reads: []any{p, p, p}})
+	waitFor(t, "the computer to rest", 30*time.Second, func() bool { return rested() == 1 })
+	time.Sleep(500 * time.Millisecond)
+	if rested() != 1 {
+		t.Fatalf("rested %d times for one request", rested())
+	}
+	if !hasText(m, "hibernate", "Someone asked from Discord (/cmnd sleep).") {
+		t.Fatal("the activity feed doesn't say who put the computer to sleep")
+	}
+}
+
+// With someone playing, /cmnd sleep leaves the computer awake and says why in the
+// activity feed (and in the game's channel, when it has one).
+func TestSleepRefusedWhilePlaying(t *testing.T) {
+	mac := localMAC()
+	if mac == nil {
+		t.Skip("no network adapter with an address")
+	}
+	env, insts := setupLife(t, lifeOpts{sample: time.Hour, demos: []lifeDemo{{id: "demo"}}})
+	m, inst := env.m, insts["demo"]
+	lifeInstall(t, m, inst)
+	lifeStartOnline(t, m, inst)
+	m.mu.Lock()
+	m.wk.file.Secret = "hunter2"
+	inst.run.mon = playersMonitor(2)
+	m.mu.Unlock()
+
+	m.hearWakeSignals(&scriptedConn{reads: []any{wol.SleepPacket(mac, "hunter2", time.Now(), []byte("nonce4"))}})
+	waitFor(t, "the refusal in the activity feed", 5*time.Second, func() bool {
+		return lifeHasText(m, "but 2 are playing (") && lifeHasText(m, "so it stays awake.")
+	})
+	time.Sleep(300 * time.Millisecond)
+	if n := env.slept.Load() + env.hibernated.Load(); n != 0 || !lifeOnline(m, inst) {
+		t.Fatalf("rested %d times, or stopped the game, with players on", n)
+	}
+}
+
+// playersMonitor is a game's monitor that lists n players and nothing else.
+type playersMon struct{ n int }
+
+func playersMonitor(n int) game.Monitor { return playersMon{n} }
+
+func (p playersMon) Line(string, time.Time) game.Line { return game.Line{} }
+func (p playersMon) Tick(time.Time) []game.Event      { return nil }
+func (p playersMon) Probed(game.ProbeResult, time.Time) []game.Event {
+	return nil
+}
+func (p playersMon) End(time.Time) []game.Event { return nil }
+func (p playersMon) State() game.RunState {
+	st := game.RunState{Players: []game.Player{}}
+	for i := range p.n {
+		st.Players = append(st.Players, game.Player{Name: fmt.Sprintf("p%d", i)})
+	}
+	return st
+}

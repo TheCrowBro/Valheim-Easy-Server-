@@ -137,7 +137,12 @@ func TestWakerInstall(t *testing.T) {
 	want := waker.Config{Token: "secret", MAC: "3C:07:54:5A:21:9F", Guild: "g1", Games: &[]waker.GameCommand{{
 		ID: m.legacyID, Command: "valheim", Description: "Wake the server computer and start Valheim",
 		Name: s.ServerName, Channel: "2", Query: net.JoinHostPort("192.168.1.20", strconv.Itoa(s.Port+1))}}}
-	if c := readCfg(); !reflect.DeepEqual(c, want) {
+	c := readCfg()
+	if c.Secret == "" {
+		t.Fatal("the waker has no secret to sign /sleep with")
+	}
+	c.Secret = "" // made at random
+	if !reflect.DeepEqual(c, want) {
 		t.Fatalf("the waker's settings = %+v, want %+v", c, want)
 	}
 	// The server's name as the waker has it, in either kind of settings.

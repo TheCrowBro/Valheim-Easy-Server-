@@ -41,6 +41,10 @@ type Config struct {
 	// all. omitempty drops only the nil pointer, never an empty list.
 	Games *[]GameCommand `json:"games,omitempty"`
 
+	// Secret is what the app signs its /cmnd sleep request with (wol.SleepPacket):
+	// the app chose it and holds the same. Without it there is no /cmnd sleep.
+	Secret string `json:"secret,omitempty"`
+
 	// For tests: Discord's addresses, and where wake packets go instead of
 	// the local network's broadcast addresses.
 	API     string   `json:"api,omitempty"`
@@ -109,11 +113,14 @@ type Bot struct {
 	gateway string
 	// send sends one wake packet: tag tells requests apart, and id names the
 	// game ("" for the legacy /valheim, whose packet names none, as always).
-	send  func(mac net.HardwareAddr, tag []byte, id string, targets []string) error
-	query func(context.Context, string) (Info, error)
+	send func(mac net.HardwareAddr, tag []byte, id string, targets []string) error
+	// sendSleep sends one sleep request packet (wol.SleepPacket).
+	sendSleep func(p []byte, targets []string) error
+	query     func(context.Context, string) (Info, error)
 	// How often wake packets go out, for how long, and how long to wait for
 	// a game that answers queries (Valheim) to answer.
 	wakeEvery, wakeFor, waitFor time.Duration
+	sleepEvery                  time.Duration // between a /cmnd sleep request's repeats
 
 	fileMu     sync.Mutex // saving the status file, one change at a time
 	mu         sync.Mutex
@@ -123,6 +130,7 @@ type Bot struct {
 	seq        int64
 	guilds     map[string]bool   // where the commands are set up (true) or being set up
 	waking     map[string]waking // the wakes under way, by command: each game has its own
+	sleepAsked waking            // the last /sleep
 	queryWorks bool              // the legacy /valheim's server has answered a query at least once
 	status     Status
 }
@@ -137,17 +145,19 @@ type waking struct {
 func New(cfg Config, logger *log.Logger) *Bot {
 	b := &Bot{
 		Config: cfg, Version: "dev", log: logger,
-		http:    &http.Client{Timeout: 20 * time.Second},
-		api:     apiURL,
-		gateway: gatewayURL,
-		send:    sendWake,
-		query:   Query,
-		guilds:  map[string]bool{},
-		waking:  map[string]waking{},
+		http:      &http.Client{Timeout: 20 * time.Second},
+		api:       apiURL,
+		gateway:   gatewayURL,
+		send:      sendWake,
+		sendSleep: wol.SendPacket,
+		query:     Query,
+		guilds:    map[string]bool{},
+		waking:    map[string]waking{},
 
-		wakeEvery: 10 * time.Second,
-		wakeFor:   3 * time.Minute,
-		waitFor:   10 * time.Minute,
+		sleepEvery: time.Second,
+		wakeEvery:  10 * time.Second,
+		wakeFor:    3 * time.Minute,
+		waitFor:    10 * time.Minute,
 	}
 	if cfg.API != "" {
 		b.api = strings.TrimRight(cfg.API, "/")
@@ -394,7 +404,10 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 			ID string `json:"id"`
 		} `json:"channel"`
 		Data struct {
-			Name string `json:"name"`
+			Name    string `json:"name"`
+			Options []struct {
+				Name string `json:"name"`
+			} `json:"options"`
 		} `json:"data"`
 		Member *struct {
 			User user   `json:"user"`
@@ -408,6 +421,15 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 	cmd, ok := b.find(in.Data.Name)
 	if !ok {
 		return // a command from before, not taken away yet
+	}
+	if cmd.kind == kindApp {
+		sub := ""
+		if len(in.Data.Options) > 0 {
+			sub = in.Data.Options[0].Name
+		}
+		if cmd, ok = cmd.sub(sub); !ok {
+			return // a subcommand from before, not taken away yet
+		}
 	}
 	if !b.allowed(in.GuildID) {
 		text := wrongServerText
@@ -423,7 +445,13 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 	if channel == "" && in.Channel != nil {
 		channel = in.Channel.ID
 	}
-	if !cmd.legacy && channel != cmd.Channel {
+	switch {
+	case cmd.kind != kindGame:
+		if !b.Config.channelOf(channel) {
+			b.replyOnly(ctx, in.ID, in.Token, wrongChannelWakeText(cmd))
+			return
+		}
+	case !cmd.legacy && channel != cmd.Channel:
 		b.replyOnly(ctx, in.ID, in.Token, wrongChannelText(cmd))
 		return
 	}
@@ -437,6 +465,10 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 		who = in.User.name()
 	}
 	name := cmd.title()
+	if cmd.kind == kindSleep {
+		b.sleep(ctx, in.ID, in.Token, who)
+		return
+	}
 
 	if info, ok := b.up(ctx, cmd.Query); ok {
 		b.reply(ctx, in.ID, in.Token, fmt.Sprintf("🟢 %s is already online%s.", name, playing(info)))
@@ -459,6 +491,9 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 		return
 	}
 	text := wakingText(cmd)
+	if cmd.kind == kindWake {
+		text = wakeText
+	}
 	if cmd.legacy {
 		text = fmt.Sprintf("⏰ Waking up the server computer for %s… This message changes once Valheim is ready, usually within a few minutes.", discord.Escape(who))
 	}
@@ -579,6 +614,45 @@ func (b *Bot) wake(ctx context.Context, cmd slash, appID, token, name, who strin
 			}
 			b.edit(ctx, appID, token, msg)
 			return
+		}
+	}
+}
+
+// sleep asks the app on the server computer to put it to sleep. The request
+// carries no Wake-on-LAN magic, so a computer that is asleep already stays
+// asleep, and it is signed, so only this bot can ask. UDP can lose packets,
+// so it goes out a few times with one nonce, which the app answers once.
+func (b *Bot) sleep(ctx context.Context, id, token, who string) {
+	b.mu.Lock()
+	cur := b.sleepAsked
+	busy := !cur.since.IsZero() && time.Since(cur.since) < 2*time.Minute
+	if !busy {
+		b.sleepAsked = waking{since: time.Now(), by: who}
+	}
+	b.mu.Unlock()
+	if busy {
+		b.reply(ctx, id, token, stillAskedSleepText(cur.by, ago(time.Since(cur.since))))
+		return
+	}
+	mac, _ := wol.ParseMAC(b.Config.MAC)
+	targets := b.Config.Targets
+	if len(targets) == 0 {
+		targets = wol.Broadcasts()
+	}
+	nonce := make([]byte, 6)
+	cryptorand.Read(nonce)
+	b.log.Printf("asking the server computer to sleep for %s, who asked for /%s", who, appCommand+" "+sleepSub)
+	b.reply(ctx, id, token, noSleepAsk) // first: Discord wants an answer within 3 seconds
+	for i := range 3 {
+		if i > 0 {
+			select {
+			case <-time.After(b.sleepEvery):
+			case <-ctx.Done():
+				return
+			}
+		}
+		if err := b.sendSleep(wol.SleepPacket(mac, b.Config.Secret, time.Now(), nonce), targets); err != nil {
+			b.log.Print(err)
 		}
 	}
 }

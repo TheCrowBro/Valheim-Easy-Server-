@@ -13,8 +13,10 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
+	"valheim-easy-server/internal/discord"
 	"valheim-easy-server/internal/wol"
 )
 
@@ -67,10 +69,16 @@ func (m *Manager) hearWakeSignals(conn net.PacketConn) {
 			time.Sleep(100 * time.Millisecond) // don't spin if it keeps failing
 			continue
 		}
+		if mac, nonce, ok := m.sleepRequest(buf[:n]); ok && wol.Mine(mac) {
+			m.sleepFromDiscord(nonce)
+			continue
+		}
 		if mac, tag, ok := wol.Target(buf[:n]); ok && wol.Mine(mac) {
 			// A newer waker names the game it's for (spec 6.4); a packet
 			// without one is for the legacy game, as always.
-			if id := wakePacketGame(buf[:n]); id != "" && len(tag) > 0 {
+			if id := wakePacketGame(buf[:n]); id == wol.LastGame && len(tag) > 0 {
+				m.wakeLast(string(tag))
+			} else if id != "" && len(tag) > 0 {
 				m.wakeGame(id, string(tag))
 			} else {
 				m.wakeSignal(string(tag))
@@ -86,6 +94,120 @@ func (m *Manager) hearWakeSignals(conn net.PacketConn) {
 // version can't read) is left for a copy of the app that runs it. Tests
 // replace it.
 var wakePacketGame = wol.GameOf
+
+// wakeLast handles /cmnd wake: the packet asks for whichever game was played
+// last. That is every game owed from before the computer slept (the ones
+// that were running), or, when none is owed, the game that was last
+// online. Each starts as for its own command (wakeGame), once per
+// request. With no game to start (this app has never run one), it only
+// keeps the computer awake.
+func (m *Manager) wakeLast(tag string) {
+	m.mu.Lock()
+	ids := append([]string(nil), m.resumeSet...)
+	if len(ids) == 0 && m.wk.file.Last != "" {
+		ids = []string{m.wk.file.Last}
+	}
+	m.mu.Unlock()
+	started := 0
+	for _, id := range ids {
+		if inst, err := m.instanceByID(id); err == nil && inst.srv != nil && inst.foreign == "" {
+			m.wakeGame(id, tag)
+			started++
+		}
+	}
+	if started == 0 {
+		m.log.Printf("a /cmnd wake asked for the game played last, and there is none to start")
+		m.mu.Lock()
+		m.machineIdleSince = time.Now()
+		m.mu.Unlock()
+		m.holdAwake()
+	}
+}
+
+// sleepRequest reads a /cmnd sleep request from the waker: signed with the
+// secret the app gave it, recent, and not one already answered.
+func (m *Manager) sleepRequest(b []byte) (mac net.HardwareAddr, nonce string, ok bool) {
+	m.mu.Lock()
+	secret := m.wk.file.Secret
+	m.mu.Unlock()
+	if mac, nonce, ok = wol.ParseSleep(b, secret, time.Now()); !ok {
+		return nil, "", false
+	}
+	return mac, nonce, true
+}
+
+// sleepFromDiscord handles /cmnd sleep: the computer goes to rest, as with the
+// Sleep button, unless someone is playing (then the channels of the games
+// that have players say so, and it stays awake: the panel's Sleep button
+// puts it to sleep anyway). The waker repeats its request, which is
+// answered once.
+func (m *Manager) sleepFromDiscord(nonce string) {
+	now := time.Now()
+	m.mu.Lock()
+	if m.wk.sleepNonces == nil {
+		m.wk.sleepNonces = map[string]time.Time{}
+	}
+	for n, at := range m.wk.sleepNonces {
+		if now.Sub(at) > 2*wol.SleepWindow {
+			delete(m.wk.sleepNonces, n)
+		}
+	}
+	if _, done := m.wk.sleepNonces[nonce]; done {
+		m.mu.Unlock()
+		return
+	}
+	m.wk.sleepNonces[nonce] = now
+	type busy struct {
+		name, link string
+		players    int
+	}
+	var playing []busy
+	m.eachInstance(func(inst *instance) {
+		if r := inst.run; r != nil && !r.stopping {
+			if n := len(r.state().Players); n > 0 {
+				playing = append(playing, busy{inst.short(), m.wakerLinkLocked(inst), n})
+			}
+		}
+	})
+	m.mu.Unlock()
+	if len(playing) > 0 {
+		names := make([]string, len(playing))
+		total := 0
+		for i, p := range playing {
+			names[i] = p.name
+			total += p.players
+		}
+		m.addActivity("hibernate", "", fmt.Sprintf("Someone asked from Discord (/cmnd sleep) to put the computer to sleep, but %d are playing (%s), so it stays awake.", total, strings.Join(names, ", ")))
+		for _, p := range playing {
+			if p.link == "" {
+				continue
+			}
+			text := fmt.Sprintf("🙅 Not going to sleep: %s %s playing on **%s**. Ask again once they've left.",
+				countPeople(p.players), map[bool]string{true: "is", false: "are"}[p.players == 1], discord.Escape(p.name))
+			m.queueDiscord(discordPost{link: p.link, text: func() string { return text }, done: func(err error) {
+				if err != nil {
+					m.log.Printf("posting why the computer didn't sleep in Discord: %v", err)
+				}
+			}})
+		}
+		return
+	}
+	m.log.Printf("going to rest: asked from Discord (/cmnd sleep)")
+	m.go_(func() {
+		if err := m.Hibernate("Someone asked from Discord (/cmnd sleep)."); err != nil {
+			m.log.Printf("resting for /cmnd sleep: %v", err)
+			m.addActivity("hibernate", "", "Someone asked from Discord (/cmnd sleep) to put the computer to sleep, but it couldn't: "+sentence(err.Error()))
+		}
+	})
+}
+
+// countPeople says how many: "1 person", "3 people".
+func countPeople(n int) string {
+	if n == 1 {
+		return "1 person"
+	}
+	return fmt.Sprintf("%d people", n)
+}
 
 // startFromRequest starts a game for a Discord request: stream A's
 // startFromWake (resume.go), which starts only that game through the one

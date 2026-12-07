@@ -33,6 +33,13 @@ const tagEnd = 102 + 6
 // servers.json rule (a letter, then up to 63 letters, digits or hyphens).
 const maxIDLen = 64
 
+// LastGame is the id a /cmnd wake packet carries instead of a game's: it asks
+// for whichever game was played last (the games owed after a sleep, or the
+// one that ran most recently). An app before it reads it as an id that
+// can't be read (UnreadableGame) and starts nothing, though the packet
+// still wakes the computer.
+const LastGame = "*"
+
 // UnreadableGame is what GameOf returns for a packet that says it is for a
 // game but whose id can't be read (cut short, not a possible id, or a
 // later layout). It is never an instance id, so nothing is started for it.
@@ -53,7 +60,7 @@ func PacketFor(mac net.HardwareAddr, tag []byte, id string) []byte {
 	copy(t, tag)
 	p := Packet(mac, t)
 	p = append(p, gameMarker...)
-	if !validID(id) {
+	if !validID(id) && id != LastGame {
 		return append(p, 0)
 	}
 	p = append(p, byte(len(id)))
@@ -90,6 +97,9 @@ func GameOf(b []byte) string {
 		return UnreadableGame
 	}
 	id := string(rest[:n])
+	if id == LastGame {
+		return LastGame
+	}
 	if !validID(id) {
 		return UnreadableGame
 	}
