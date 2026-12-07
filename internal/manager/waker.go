@@ -489,7 +489,10 @@ func (m *Manager) InstallWaker(addr, token string, trust bool) error {
 	next := m.settings.Clone()
 	next.DiscordBotToken, next.JetKVM, next.DiscordWake = token, addr, true
 	err = m.saveSettingsLocked(next)
-	m.wk.file = wakerFile{HostKey: hostKey, AppID: appID, Bot: name, Setup: setup, At: now}
+	// The secret /cmnd sleep is signed with and the last game stay: they are
+	// the app's, not the install's.
+	m.wk.file = wakerFile{HostKey: hostKey, AppID: appID, Bot: name, Setup: setup, At: now,
+		Secret: m.wk.file.Secret, Last: m.wk.file.Last}
 	m.wk.status, m.wk.at, m.wk.problem, m.wk.action = &st, now, "", ""
 	m.wk.picked = m.wk.planned
 	m.mu.Unlock()

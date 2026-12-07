@@ -95,7 +95,7 @@ func (m *Manager) hearWakeSignals(conn net.PacketConn) {
 // replace it.
 var wakePacketGame = wol.GameOf
 
-// wakeLast handles /wake: the packet asks for whichever game was played
+// wakeLast handles /cmnd wake: the packet asks for whichever game was played
 // last. That is every game owed from before the computer slept (the ones
 // that were running), or, when none is owed, the game that was last
 // online. Each starts as for its own command (wakeGame), once per
@@ -116,7 +116,7 @@ func (m *Manager) wakeLast(tag string) {
 		}
 	}
 	if started == 0 {
-		m.log.Printf("a /wake asked for the game played last, and there is none to start")
+		m.log.Printf("a /cmnd wake asked for the game played last, and there is none to start")
 		m.mu.Lock()
 		m.machineIdleSince = time.Now()
 		m.mu.Unlock()
@@ -124,7 +124,7 @@ func (m *Manager) wakeLast(tag string) {
 	}
 }
 
-// sleepRequest reads a /sleep request from the waker: signed with the
+// sleepRequest reads a /cmnd sleep request from the waker: signed with the
 // secret the app gave it, recent, and not one already answered.
 func (m *Manager) sleepRequest(b []byte) (mac net.HardwareAddr, nonce string, ok bool) {
 	m.mu.Lock()
@@ -136,7 +136,7 @@ func (m *Manager) sleepRequest(b []byte) (mac net.HardwareAddr, nonce string, ok
 	return mac, nonce, true
 }
 
-// sleepFromDiscord handles /sleep: the computer goes to rest, as with the
+// sleepFromDiscord handles /cmnd sleep: the computer goes to rest, as with the
 // Sleep button, unless someone is playing (then the channels of the games
 // that have players say so, and it stays awake: the panel's Sleep button
 // puts it to sleep anyway). The waker repeats its request, which is
@@ -177,7 +177,7 @@ func (m *Manager) sleepFromDiscord(nonce string) {
 			names[i] = p.name
 			total += p.players
 		}
-		m.addActivity("hibernate", "", fmt.Sprintf("Someone asked from Discord (/sleep) to put the computer to sleep, but %d are playing (%s), so it stays awake.", total, strings.Join(names, ", ")))
+		m.addActivity("hibernate", "", fmt.Sprintf("Someone asked from Discord (/cmnd sleep) to put the computer to sleep, but %d are playing (%s), so it stays awake.", total, strings.Join(names, ", ")))
 		for _, p := range playing {
 			if p.link == "" {
 				continue
@@ -192,11 +192,11 @@ func (m *Manager) sleepFromDiscord(nonce string) {
 		}
 		return
 	}
-	m.log.Printf("going to rest: asked from Discord (/sleep)")
+	m.log.Printf("going to rest: asked from Discord (/cmnd sleep)")
 	m.go_(func() {
-		if err := m.Hibernate("Someone asked from Discord (/sleep)."); err != nil {
-			m.log.Printf("resting for /sleep: %v", err)
-			m.addActivity("hibernate", "", "Someone asked from Discord (/sleep) to put the computer to sleep, but it couldn't: "+sentence(err.Error()))
+		if err := m.Hibernate("Someone asked from Discord (/cmnd sleep)."); err != nil {
+			m.log.Printf("resting for /cmnd sleep: %v", err)
+			m.addActivity("hibernate", "", "Someone asked from Discord (/cmnd sleep) to put the computer to sleep, but it couldn't: "+sentence(err.Error()))
 		}
 	})
 }

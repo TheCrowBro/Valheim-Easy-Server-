@@ -33,7 +33,7 @@ const tagEnd = 102 + 6
 // servers.json rule (a letter, then up to 63 letters, digits or hyphens).
 const maxIDLen = 64
 
-// LastGame is the id a /wake packet carries instead of a game's: it asks
+// LastGame is the id a /cmnd wake packet carries instead of a game's: it asks
 // for whichever game was played last (the games owed after a sleep, or the
 // one that ran most recently). An app before it reads it as an id that
 // can't be read (UnreadableGame) and starts nothing, though the packet

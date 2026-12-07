@@ -41,8 +41,8 @@ type Config struct {
 	// all. omitempty drops only the nil pointer, never an empty list.
 	Games *[]GameCommand `json:"games,omitempty"`
 
-	// Secret is what the app signs its /sleep request with (wol.SleepPacket):
-	// the app chose it and holds the same. Without it there is no /sleep.
+	// Secret is what the app signs its /cmnd sleep request with (wol.SleepPacket):
+	// the app chose it and holds the same. Without it there is no /cmnd sleep.
 	Secret string `json:"secret,omitempty"`
 
 	// For tests: Discord's addresses, and where wake packets go instead of
@@ -120,7 +120,7 @@ type Bot struct {
 	// How often wake packets go out, for how long, and how long to wait for
 	// a game that answers queries (Valheim) to answer.
 	wakeEvery, wakeFor, waitFor time.Duration
-	sleepEvery                  time.Duration // between a /sleep request's repeats
+	sleepEvery                  time.Duration // between a /cmnd sleep request's repeats
 
 	fileMu     sync.Mutex // saving the status file, one change at a time
 	mu         sync.Mutex
@@ -404,7 +404,10 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 			ID string `json:"id"`
 		} `json:"channel"`
 		Data struct {
-			Name string `json:"name"`
+			Name    string `json:"name"`
+			Options []struct {
+				Name string `json:"name"`
+			} `json:"options"`
 		} `json:"data"`
 		Member *struct {
 			User user   `json:"user"`
@@ -418,6 +421,15 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 	cmd, ok := b.find(in.Data.Name)
 	if !ok {
 		return // a command from before, not taken away yet
+	}
+	if cmd.kind == kindApp {
+		sub := ""
+		if len(in.Data.Options) > 0 {
+			sub = in.Data.Options[0].Name
+		}
+		if cmd, ok = cmd.sub(sub); !ok {
+			return // a subcommand from before, not taken away yet
+		}
 	}
 	if !b.allowed(in.GuildID) {
 		text := wrongServerText
@@ -629,7 +641,7 @@ func (b *Bot) sleep(ctx context.Context, id, token, who string) {
 	}
 	nonce := make([]byte, 6)
 	cryptorand.Read(nonce)
-	b.log.Printf("asking the server computer to sleep for %s, who asked for /%s", who, sleepCommand)
+	b.log.Printf("asking the server computer to sleep for %s, who asked for /%s", who, appCommand+" "+sleepSub)
 	b.reply(ctx, id, token, noSleepAsk) // first: Discord wants an answer within 3 seconds
 	for i := range 3 {
 		if i > 0 {

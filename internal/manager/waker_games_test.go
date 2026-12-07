@@ -826,7 +826,7 @@ func TestWakeReplyText(t *testing.T) {
 	}
 }
 
-// /wake asks for the game played last: the games owed from before a sleep,
+// /cmnd wake asks for the game played last: the games owed from before a sleep,
 // else the one that was last online; with none known it only keeps the
 // computer awake. A newer waker's request is read once, however it repeats.
 func TestWakeLastGame(t *testing.T) {
@@ -887,7 +887,7 @@ func TestLastGameIsRemembered(t *testing.T) {
 	})
 }
 
-// /sleep puts the computer to sleep when its request is signed with the
+// /cmnd sleep puts the computer to sleep when its request is signed with the
 // app's secret, once however often the waker repeats it. A wrong secret, an
 // old request, or a plain magic packet does nothing.
 func TestSleepFromDiscord(t *testing.T) {
@@ -920,12 +920,12 @@ func TestSleepFromDiscord(t *testing.T) {
 	if rested() != 1 {
 		t.Fatalf("rested %d times for one request", rested())
 	}
-	if !hasText(m, "hibernate", "Someone asked from Discord (/sleep).") {
+	if !hasText(m, "hibernate", "Someone asked from Discord (/cmnd sleep).") {
 		t.Fatal("the activity feed doesn't say who put the computer to sleep")
 	}
 }
 
-// With someone playing, /sleep leaves the computer awake and says why in the
+// With someone playing, /cmnd sleep leaves the computer awake and says why in the
 // activity feed (and in the game's channel, when it has one).
 func TestSleepRefusedWhilePlaying(t *testing.T) {
 	mac := localMAC()

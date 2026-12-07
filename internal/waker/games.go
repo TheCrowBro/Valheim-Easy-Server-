@@ -32,6 +32,9 @@ type slash struct {
 	// kind is what the command does: start a game (the zero value), or one
 	// of the two commands that belong to no game.
 	kind kind
+	// sleep is whether /cmnd has its sleep subcommand (the app gave the bot
+	// the secret to sign the request with).
+	sleep bool
 	// legacy is the /valheim of a settings file from an app of R2 or
 	// before, which has no Games: it keeps today's texts, works in any
 	// channel, and its wake packets name no game (today's packet), which
@@ -44,14 +47,19 @@ type kind int
 
 const (
 	kindGame  kind = iota // starts its game
-	kindWake              // /wake: starts whichever game was played last
-	kindSleep             // /sleep: puts the server computer to sleep
+	kindApp               // /cmnd: the commands of the server app itself (below)
+	kindWake              // /cmnd wake: starts whichever game was played last
+	kindSleep             // /cmnd sleep: puts the server computer to sleep
 )
 
-// Names of the two commands that belong to no game. A game can't use them.
+// appCommand is the one command that belongs to the server app and no game,
+// with a subcommand for each thing it does. A game can't use its name.
+const appCommand = "cmnd"
+
+// The subcommands of /cmnd.
 const (
-	wakeCommand  = "wake"
-	sleepCommand = "sleep"
+	wakeSub  = "wake"
+	sleepSub = "sleep"
 )
 
 // reCommand is what Discord takes as the name of a command (lower case
@@ -71,11 +79,11 @@ func (c Config) commands() (cmds []slash, skipped []string) {
 		return []slash{{GameCommand: GameCommand{Command: commandName, Description: command["description"].(string),
 			Name: c.Name, Query: c.Query}, legacy: true}}, nil
 	}
-	seen := map[string]bool{wakeCommand: true, sleepCommand: true}
+	seen := map[string]bool{appCommand: true}
 	for _, g := range *c.Games {
 		why := ""
 		switch {
-		case g.Command == wakeCommand || g.Command == sleepCommand:
+		case g.Command == appCommand:
 			why = "is a name the bot keeps for its own command"
 		case !reCommand.MatchString(g.Command):
 			why = "isn't a name Discord takes for a command"
@@ -95,24 +103,18 @@ func (c Config) commands() (cmds []slash, skipped []string) {
 		cmds = append(cmds, slash{GameCommand: g})
 	}
 	if len(cmds) > 0 {
-		// /wake and /sleep work in the channels of the games above, which
-		// is where people already talk to the bot. /sleep needs the secret
-		// the app signs its request with: without one the app would ignore
-		// it, so the command isn't offered.
-		wake := GameCommand{ID: wol.LastGame, Command: wakeCommand, Name: "the last game",
-			Description: "Wake the server computer and start the game that was played last"}
-		cmds = append(cmds, slash{GameCommand: wake, kind: kindWake})
-		if strings.TrimSpace(c.Secret) != "" {
-			sleep := GameCommand{Command: sleepCommand, Name: "the server computer",
-				Description: "Put the server computer to sleep (its games save and stop first)"}
-			cmds = append(cmds, slash{GameCommand: sleep, kind: kindSleep})
-		}
+		// /cmnd wake and /cmnd sleep work in the channels of the games
+		// above, which is where people already talk to the bot. /cmnd sleep
+		// needs the secret the app signs its request with: without one the
+		// app would ignore it, so the subcommand isn't offered.
+		cmds = append(cmds, slash{GameCommand: GameCommand{Command: appCommand, Name: "the server computer",
+			Description: "Wake or sleep the server computer"}, kind: kindApp, sleep: strings.TrimSpace(c.Secret) != ""})
 	}
 	return cmds, skipped
 }
 
 // channelOf reports whether channel is one of the game channels, where
-// /wake and /sleep work.
+// /cmnd wake and /cmnd sleep work.
 func (c Config) channelOf(channel string) bool {
 	if c.Games == nil {
 		return false
@@ -144,7 +146,29 @@ func (s slash) discord() map[string]any {
 	if s.legacy {
 		return command
 	}
-	return map[string]any{"name": s.Command, "description": s.Description, "type": 1}
+	d := map[string]any{"name": s.Command, "description": s.Description, "type": 1}
+	if s.kind == kindApp {
+		subs := []any{map[string]any{"name": wakeSub, "type": 1,
+			"description": "Wake the server computer and start the game that was played last"}}
+		if s.sleep {
+			subs = append(subs, map[string]any{"name": sleepSub, "type": 1,
+				"description": "Put the server computer to sleep (its games save and stop first)"})
+		}
+		d["options"] = subs
+	}
+	return d
+}
+
+// sub is the command /cmnd's subcommand someone typed, as a command of its
+// own to answer; false for one the bot doesn't have.
+func (s slash) sub(name string) (slash, bool) {
+	switch {
+	case name == wakeSub:
+		return slash{GameCommand: GameCommand{ID: wol.LastGame, Command: appCommand + " " + wakeSub, Name: "the last game"}, kind: kindWake}, true
+	case name == sleepSub && s.sleep:
+		return slash{GameCommand: GameCommand{Command: appCommand + " " + sleepSub, Name: "the server computer"}, kind: kindSleep}, true
+	}
+	return slash{}, false
 }
 
 // title is how replies name the game: its server's name in bold, or the
@@ -191,7 +215,7 @@ func wrongChannelText(s slash) string {
 	return fmt.Sprintf("🔒 /%s works in <#%s>.", s.Command, s.Channel)
 }
 
-// Texts of /wake and /sleep.
+// Texts of /cmnd wake and /cmnd sleep.
 
 const (
 	wakeText   = "⏰ Waking the server computer and starting the game that was played last. It posts in its own channel when it's online."

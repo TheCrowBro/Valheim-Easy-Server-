@@ -22,6 +22,15 @@ func (f *fakeDiscord) commandIn(guild, channel, id, nick, name string) {
 	}}
 }
 
+// subIn has someone type /cmnd sub in a channel of a Discord server.
+func (f *fakeDiscord) subIn(guild, channel, id, nick, sub string) {
+	f.events <- map[string]any{"op": 0, "s": 5, "t": "INTERACTION_CREATE", "d": map[string]any{
+		"id": id, "token": "tok-" + id, "type": 2, "application_id": "app1", "guild_id": guild, "channel_id": channel,
+		"data":   map[string]any{"name": "cmnd", "options": []any{map[string]any{"name": sub, "type": 1}}},
+		"member": map[string]any{"nick": nick, "user": map[string]any{"username": "x"}},
+	}}
+}
+
 // gamesBot is a bot set up by an R3 app: Valheim (which answers queries)
 // in channel c1, Minecraft in channel c2.
 func gamesBot(t *testing.T, f *fakeDiscord, games ...GameCommand) *Bot {
@@ -89,7 +98,7 @@ func TestGameCommands(t *testing.T) {
 	run(t, b)
 	f.wait(t, "the two commands", func() bool {
 		c := f.commands["g1"]
-		return len(c) == 3 && c[0]["name"] == "valheim" && c[1]["name"] == "minecraft" && c[2]["name"] == "wake" &&
+		return len(c) == 3 && c[0]["name"] == "valheim" && c[1]["name"] == "minecraft" && c[2]["name"] == "cmnd" &&
 			c[1]["description"] == "Wake the server computer and start Minecraft" && c[1]["type"] == float64(1)
 	})
 
@@ -224,7 +233,7 @@ func TestGameCommandsChecked(t *testing.T) {
 		{ID: "corekeeper", Command: "corekeeper", Name: "Core Crew", Channel: "c6"}, // no description
 	}
 	cmds, skipped := Config{Games: &games}.commands()
-	if len(cmds) != 3 || cmds[0].Command != "minecraft" || cmds[1].Command != "corekeeper" || cmds[2].Command != "wake" || len(skipped) != 4 {
+	if len(cmds) != 3 || cmds[0].Command != "minecraft" || cmds[1].Command != "corekeeper" || cmds[2].Command != "cmnd" || len(skipped) != 4 {
 		t.Fatalf("commands %+v, skipped %q", cmds, skipped)
 	}
 	if d := cmds[0].Description; len([]rune(d)) != maxDescription || !strings.HasSuffix(d, "…") {
@@ -239,7 +248,7 @@ func TestGameCommandsChecked(t *testing.T) {
 		old[0].Name != "Viking Night" || skipped != nil {
 		t.Fatalf("an older app's command: %+v", old)
 	}
-	if label(cmds) != "/minecraft, /corekeeper and /wake" || label(nil) != "its commands" || label(old) != "/valheim" {
+	if label(cmds) != "/minecraft, /corekeeper and /cmnd" || label(nil) != "its commands" || label(old) != "/valheim" {
 		t.Errorf("labels: %q %q %q", label(cmds), label(nil), label(old))
 	}
 }
@@ -309,15 +318,15 @@ func TestWakeLastGame(t *testing.T) {
 	run(t, b)
 	f.wait(t, "the commands", func() bool { return len(f.commands["g1"]) == 3 })
 
-	f.commandIn("g1", "elsewhere", "i1", "Astrid", "wake")
+	f.subIn("g1", "elsewhere", "i1", "Astrid", "wake")
 	f.wait(t, "the refusal", func() bool {
-		return has(f.replies, "(only them) 🔒 /wake works in the channels the game servers post in.")
+		return has(f.replies, "(only them) 🔒 /cmnd wake works in the channels the game servers post in.")
 	})
 	if sent.count(wol.LastGame) != 0 {
 		t.Fatal("woke the computer for a command typed in a channel that isn't a game's")
 	}
 
-	f.commandIn("g1", "c2", "i2", "Astrid", "wake")
+	f.subIn("g1", "c2", "i2", "Astrid", "wake")
 	f.wait(t, "the answer", func() bool { return has(f.replies, wakeText) })
 	waitN(t, "the wake packets", func() bool { return sent.count(wol.LastGame) >= 2 })
 	if sent.count("minecraft") != 0 || sent.count("valheim") != 0 || sent.requests(wol.LastGame) != 1 {
@@ -325,15 +334,14 @@ func TestWakeLastGame(t *testing.T) {
 	}
 }
 
-// A game can't take the names of the two commands that belong to no game.
-func TestGamesCantUseWakeOrSleep(t *testing.T) {
+// A game can't take the name of the server app's own command.
+func TestGamesCantUseCmnd(t *testing.T) {
 	games := []GameCommand{
-		{ID: "minecraft", Command: "wake", Name: "Blocks", Channel: "c2"},
-		{ID: "valheim", Command: "sleep", Name: "Vikings", Channel: "c1"},
-		{ID: "terraria", Command: "terraria", Name: "Caves", Channel: "c3"},
+		{ID: "minecraft", Command: "cmnd", Name: "Blocks", Channel: "c2"},
+		{ID: "valheim", Command: "wake", Name: "Vikings", Channel: "c1"},
 	}
 	cmds, skipped := Config{Games: &games}.commands()
-	if len(cmds) != 2 || cmds[0].Command != "terraria" || cmds[1].kind != kindWake || len(skipped) != 2 {
+	if len(cmds) != 2 || cmds[0].Command != "wake" || cmds[1].kind != kindApp || len(skipped) != 1 {
 		t.Fatalf("commands %+v, skipped %q", cmds, skipped)
 	}
 	// No games, no commands at all.
@@ -341,7 +349,7 @@ func TestGamesCantUseWakeOrSleep(t *testing.T) {
 	if cmds, _ := (Config{Games: &none, Secret: "s"}).commands(); len(cmds) != 0 {
 		t.Fatalf("commands with no games: %+v", cmds)
 	}
-	// An older app's settings: /valheim alone, with no /wake or /sleep.
+	// An older app's settings: /valheim alone, with no /cmnd.
 	if cmds, _ := (Config{Query: "x", Secret: "s"}).commands(); len(cmds) != 1 || !cmds[0].legacy {
 		t.Fatalf("an older app's commands: %+v", cmds)
 	}
@@ -364,15 +372,19 @@ func TestSleepFromDiscord(t *testing.T) {
 	run(t, b)
 	f.wait(t, "the commands", func() bool {
 		c := f.commands["g1"]
-		return len(c) == 4 && c[3]["name"] == "sleep"
+		if len(c) != 3 {
+			return false
+		}
+		subs, _ := c[2]["options"].([]any)
+		return c[2]["name"] == "cmnd" && len(subs) == 2
 	})
 
-	f.commandIn("g1", "elsewhere", "i1", "Astrid", "sleep")
+	f.subIn("g1", "elsewhere", "i1", "Astrid", "sleep")
 	f.wait(t, "the refusal", func() bool {
-		return has(f.replies, "(only them) 🔒 /sleep works in the channels the game servers post in.")
+		return has(f.replies, "(only them) 🔒 /cmnd sleep works in the channels the game servers post in.")
 	})
 
-	f.commandIn("g1", "c1", "i2", "Astrid", "sleep")
+	f.subIn("g1", "c1", "i2", "Astrid", "sleep")
 	f.wait(t, "the answer", func() bool { return has(f.replies, noSleepAsk) })
 	buf := make([]byte, 200)
 	var nonce string
@@ -396,7 +408,7 @@ func TestSleepFromDiscord(t *testing.T) {
 	}
 
 	// Asked again at once: told it was asked already, and nothing more is sent.
-	f.commandIn("g1", "c2", "i3", "Bjorn", "sleep")
+	f.subIn("g1", "c2", "i3", "Bjorn", "sleep")
 	f.wait(t, "the second answer", func() bool {
 		return has(f.replies, "😴 The server computer was already asked to go to sleep: Astrid asked just now.")
 	})
@@ -410,8 +422,11 @@ func TestSleepFromDiscord(t *testing.T) {
 func TestNoSleepWithoutSecret(t *testing.T) {
 	g := []GameCommand{{ID: "valheim", Command: "valheim", Name: "V", Channel: "c1"}}
 	for _, c := range func() []slash { c, _ := Config{Games: &g}.commands(); return c }() {
-		if c.kind == kindSleep {
-			t.Fatal("/sleep offered with no secret")
+		if _, ok := c.sub(sleepSub); c.kind == kindApp && ok {
+			t.Fatal("/cmnd sleep offered with no secret")
+		}
+		if subs, _ := c.discord()["options"].([]any); c.kind == kindApp && len(subs) != 1 {
+			t.Fatalf("/cmnd's subcommands without a secret: %v", subs)
 		}
 	}
 }

@@ -9,7 +9,7 @@ import (
 )
 
 // A sleep request is how the waker on the KVM asks the server computer's
-// app to put the computer to sleep (/sleep in Discord). It is not a magic
+// app to put the computer to sleep (/cmnd sleep in Discord). It is not a magic
 // packet, so it can never wake a sleeping computer, and it is signed with a
 // secret only the app and its waker know, so nothing else on the network can
 // send one:
