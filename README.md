@@ -24,7 +24,7 @@ Run game servers for your friends on a spare Windows PC or Mac, such as an old M
 | Satisfactory | yes | **Needs Windows** |
 | Windrose | yes | **Needs Windows** |
 
-Valheim is the one that has been running for a long time. The other games are new and marked **Preview** in the app: they are meant to work, and are still being tried out with real servers, so tell the owner if anything looks wrong. A game that can't run on this computer is still listed under **Add a game**, greyed out, with **Needs Windows**.
+Valheim is the one that has been running for a long time. The other games are new and marked **Preview** in the app: they should work but are still being tested with real servers, so tell the owner if anything looks wrong. A game that can't run on this computer is still listed under **Add a game**, greyed out, with **Needs Windows**.
 
 Each game runs its own dedicated server program, which the app downloads and sets up for you. Minecraft is the plain Java server from Mojang, with no mods yet.
 
@@ -67,7 +67,7 @@ You only do this once: after that, the app [updates itself](#app-updates).
 ## Setting up the server computer (once)
 
 1. Make a folder such as `C:\Game Server` and put `ValheimEasyServer.exe` in it. Everything goes in that folder: the servers, worlds, backups and logs. To move or back up the whole setup, copy the folder. If other people have their own Windows accounts on this computer, use a folder inside your own user folder instead (such as `C:\Users\you\Game Server`): every account can change a folder made directly on `C:\`. (If you already have a folder such as `C:\Valheim Server`, keep using it.)
-2. Double-click `ValheimEasyServer.exe`. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. The app isn't code-signed, so Windows doesn't recognise it yet.
+2. Double-click `ValheimEasyServer.exe`. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**. The app isn't code-signed, so Windows doesn't recognize it yet.
 3. The control panel opens in its own window. Click **+ Add a game**, pick a game and follow the steps: it downloads and installs the game's server (Valheim's is about 2 GB from Steam; you don't need to own the game on this PC), then asks for a server name, a password and a world. A password is generated for you, and friends need it to join.
 4. Already have a world? Choose it when adding the game, or drop it on **Add a world** on the game's Worlds page (see [Valheim: worlds](#valheim-worlds) for what Valheim accepts).
 5. Click **Start** on the game. When it says **Online**, friends can join.
@@ -143,7 +143,7 @@ Each time a game is online, its channel gets a message. This is what Valheim's l
   > 💀 **Bjorn** died the most today: 5 times<br>
   > <sub>Also died: Astrid 3, Sigrid 1 · Longest life: Astrid, 2 h 10 min</sub>
 
-  When nobody died, it says so. If the computer was off or resting at 23:59, the message comes once it's back, about "yesterday".
+  When nobody died, it says so. A small line at the end says something silly, and often a bit rude, about one or two random players that day. Under **App → Settings**, **Keep the daily post’s jokes family-friendly** limits it to the clean ones. If the computer goes to rest before 23:59 (for example after `/cmnd sleep`), the message is posted just before it does, and again at the end of the day only if more happened. If the computer was off at 23:59, the message comes once it's back, about "yesterday".
 - The **How friends join** card shows when the code was posted, or why it couldn't be. If Discord can't be reached, the app tries again for a couple of minutes.
 - Turning it on while the server is online posts the code straight away. If the app is closed and opened again while the server runs, the code isn't posted twice.
 - With Crossplay off, the message has the server's internet address instead of a join code. Nobody gets pinged by the message.
@@ -161,7 +161,7 @@ Waking a computer takes something on the home network that's always on. A JetKVM
 Set it up under **App → Discord → Start games from Discord**:
 
 1. **Make a Discord bot.** Open [discord.com/developers/applications](https://discord.com/developers/applications), click **New Application** and call it, for example, "Valheim". Click **Bot**, then **Reset Token**, and copy the token into the app. Nothing else there needs changing.
-2. **Let the app into the JetKVM.** Type the JetKVM's address in the app (it shows on the JetKVM's little screen). On the JetKVM's page, go to **Settings → Advanced**, turn on **Developer Mode**, paste the app's key into **SSH Public Key** and click **Update SSH Key**. The app shows the key with a **Copy** button, and can post it in your join-code channel if you're setting the JetKVM up from another computer.
+2. **Let the app into the JetKVM.** Type the JetKVM's address in the app (it shows on the JetKVM's little screen). On the JetKVM's page, go to **Settings → Advanced**, turn on **Developer Mode**, paste the app's key into **SSH Public Key** and click **Update SSH Key**. The app shows the key with a **Copy** button, and can post it in your join-code channel if you're setting the JetKVM up from another computer. Open the JetKVM by its local address in your browser, not through the JetKVM cloud site, which hides the SSH key box.
 3. Click **Install on the JetKVM**. The app checks the token with Discord, copies the waker to the JetKVM and starts it. From then on it starts by itself whenever the JetKVM does.
 4. **Add the bot to your Discord server** with the link the app shows next. Someone who manages the Discord server has to open it. The commands appear straight away.
 
@@ -311,7 +311,7 @@ Every change to this project that passes its tests on GitHub becomes a new [rele
 | A game's Discord command doesn't wake the computer | Under **App → Discord → Start games from Discord**, click **Check again**: it says whether the waker on the JetKVM is running and in Discord. Then check that the JetKVM's own Wake-on-LAN button wakes the computer (see the row above). |
 | The computer wakes up, but the game doesn't start | Allow the app through Windows Firewall (under **Setup on this computer**), so it hears the wake signal. If the computer was short of memory, the game doesn't start: the bot says so and lists what is running. |
 | A game's command doesn't show up in Discord | Only starred games have a command: star the game. Add the bot to the Discord server with the link under **App → Discord → Start games from Discord**. A command only works in that game's channel. |
-| "The JetKVM didn't let the app in" | On the JetKVM's page, under **Settings → Advanced**, check that **Developer Mode** is on, and paste the app's key into **SSH Public Key** again. |
+| "The JetKVM didn't let the app in" | On the JetKVM's page, under **Settings → Advanced**, check that **Developer Mode** is on, and paste the app's key into **SSH Public Key** again. Use the JetKVM's local address, not the cloud site. |
 | "The JetKVM doesn't identify itself the way it did before" | That's expected after the JetKVM is reset or its system is updated: click **Trust it and install again**. If neither happened, check the JetKVM's address: another device may have it. |
 | macOS won't open the app | It isn't signed by Apple. Right-click it and choose **Open** (macOS 12 to 14), or click **Open Anyway** in **System Settings → Privacy & Security** (macOS 15 and newer). See [The Mac version](#the-mac-version). |
 | The Mac doesn't wake from sleep with Wake-on-LAN | Check that **App → Sleep and waking** says **Wake for network access** is on, that the KVM uses the MAC address shown there, and that the Mac is on a cable, not Wi-Fi. |
@@ -337,7 +337,7 @@ The app's own log is in `logs\app.log` inside its folder, and each game's logs a
 
 `ValheimEasyServer.exe` is a single program with no installer and nothing else to download. It:
 
-- runs each game's server hidden in the background with the settings from the panel (below, Valheim's `valheim_server.exe` as the example). Each game has its own adapter in `internal/games`, so the app does everything the same way for every game: install, start, stop, worlds, players, ports; To stop it, it sends Ctrl+C to the server's hidden console, which is how Valheim expects to be stopped, so the world is saved;
+- runs each game's server hidden in the background with the settings from the panel (below, Valheim's `valheim_server.exe` as the example). Each game has its own adapter in `internal/games`, so the app does everything the same way for every game: install, start, stop, worlds, players, ports. To stop a server, it sends Ctrl+C to the server's hidden console, which is how Valheim expects to be stopped, so the world is saved;
 - reads the server's log to see when it's open for players (once the world is loaded, Valheim says "Opened Steam server", or "Opened PlayFab server" with crossplay), who joins, leaves and dies, the join code, saves and errors, and keeps the joins, leaves and deaths in `records.json` for the player records;
 - installs and updates the server with Valve's SteamCMD (`app_update 896660`);
 - understands both Valheim world formats: 1.0 world folders (`_main.N.fwl2`, `.db2`, `.chunk` files) and the older `.fwl` + `.db` pairs;

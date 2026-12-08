@@ -57,6 +57,7 @@ type App struct {
 	InactiveOpen  *bool                      `json:"inactiveOpen,omitempty"` // nil = closed
 	DisabledGames []string                   `json:"disabledGames,omitempty"`
 	RouterPorts   *bool                      `json:"routerPorts,omitempty"` // nil = on
+	CleanJokes    *bool                      `json:"cleanJokes,omitempty"`  // nil = off
 	Unknown       map[string]json.RawMessage `json:"-"`
 }
 
@@ -134,6 +135,10 @@ func (a App) ActiveListOpen() bool { return a.ActiveOpen == nil || *a.ActiveOpen
 // InactiveListOpen says whether the sidebar's Inactive list is open (it is
 // closed unless the owner opened it).
 func (a App) InactiveListOpen() bool { return a.InactiveOpen != nil && *a.InactiveOpen }
+
+// CleanJokesOn says whether the daily post keeps its jokes family-friendly
+// (off unless turned on).
+func (a App) CleanJokesOn() bool { return a.CleanJokes != nil && *a.CleanJokes }
 
 // RouterPortsOn says whether the app opens router ports itself (on unless
 // the owner turned it off).

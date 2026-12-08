@@ -62,6 +62,8 @@ type Status struct {
 	Playing  int           `json:"playing"`  // people playing, in every game
 	Router   *RouterStatus `json:"router"`   // null until router.go has looked
 	SafeMode string        `json:"safeMode"` // why only the legacy game runs; "" normally
+	// CleanJokes: the daily post's jokes are kept family-friendly.
+	CleanJokes bool `json:"cleanJokes"`
 }
 
 // PlayerView is a player in the dashboard list.

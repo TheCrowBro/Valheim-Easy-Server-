@@ -55,7 +55,7 @@ const updateFile = "update.json"
 
 var (
 	errUpdateBusy      = errors.New("Please wait until the job or upload in progress has finished, then update the app.")
-	errUpdatingAlready = errors.New("The app is updating already.")
+	errUpdatingAlready = errors.New("The app is already updating.")
 	errUpdatingBusy    = &BusyError{Title: "updating the app"}
 )
 

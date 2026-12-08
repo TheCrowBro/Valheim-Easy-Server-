@@ -62,7 +62,7 @@
         "key": "autoRestart",
         "scope": "server",
         "kind": "bool",
-        "label": "Restart it if it crashes",
+        "label": "Start it again if it crashes",
         "default": "true"
       },
       {

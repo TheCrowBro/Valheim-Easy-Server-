@@ -408,7 +408,15 @@ func confirmPlayers(m *manager.Manager, what string) bool {
 	if n == 0 {
 		return true
 	}
-	return platform.Confirm(appName, fmt.Sprintf("%d player(s) are online. Do you want to %s? Each game is saved first.", n, what))
+	return platform.Confirm(appName, fmt.Sprintf("%s online. Do you want to %s? Each game is saved first.", playersOnline(n), what))
+}
+
+// playersOnline words the player count: "1 player is" or "3 players are".
+func playersOnline(n int) string {
+	if n == 1 {
+		return "1 player is"
+	}
+	return fmt.Sprintf("%d players are", n)
 }
 
 // serverStopper is what stopAndWait needs from the manager.

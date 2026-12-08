@@ -220,7 +220,7 @@ func (c *apiClient) call(ctx context.Context, function string, data, out any) er
 		return fmt.Errorf("Satisfactory's server API answered %s without the data the app needs", function)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
-		return fmt.Errorf("Satisfactory's server API gave an answer to %s the app can't read: %w", function, err)
+		return fmt.Errorf("Satisfactory's server API gave an answer to %s that the app can't read: %w", function, err)
 	}
 	return nil
 }
@@ -254,7 +254,7 @@ func (c *apiClient) do(ctx context.Context, function string, data any) (json.Raw
 	var a answer
 	if len(bytes.TrimSpace(b)) > 0 {
 		if jerr := json.Unmarshal(b, &a); jerr != nil && resp.StatusCode >= 200 && resp.StatusCode < 300 {
-			return nil, fmt.Errorf("Satisfactory's server API gave an answer to %s the app can't read: %w", function, jerr)
+			return nil, fmt.Errorf("Satisfactory's server API gave an answer to %s that the app can't read: %w", function, jerr)
 		}
 	}
 	if a.ErrorCode != "" || resp.StatusCode < 200 || resp.StatusCode > 299 {

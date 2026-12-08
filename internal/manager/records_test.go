@@ -2,6 +2,7 @@ package manager
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -264,6 +265,10 @@ func TestDailyDiscordPost(t *testing.T) {
 		var out []string
 		for _, p := range fake.all() {
 			if strings.Contains(p, "died") {
+				// The made-up moment at the end has its own test.
+				if i := strings.Index(p, "\n-# 🎲"); i >= 0 {
+					p = p[:i]
+				}
 				out = append(out, p)
 			}
 		}
@@ -369,5 +374,155 @@ func TestGameLogRunsKeptByTheirCopy(t *testing.T) {
 	sum := m.recordsBetween(inst, time.Time{}, time.Now().AddDate(1, 0, 0), time.Now())
 	if len(sum.Players) != 1 || sum.Players[0].Visits != 2 || sum.Players[0].PlaySeconds != 1200 {
 		t.Fatalf("players = %+v, want Alex with 2 visits of 10 minutes", sum.Players)
+	}
+}
+
+func TestFunnyLine(t *testing.T) {
+	sum := records.Summary{Players: []records.Player{{Name: "Astrid"}, {Name: "Bjorn"}}}
+	a := funnyLine(sum, "2099-03-10|x", false)
+	if a != funnyLine(sum, "2099-03-10|x", false) {
+		t.Fatal("the same day gave a different line")
+	}
+	if !strings.HasPrefix(a, "-# 🎲 ") || !(strings.Contains(a, "**Astrid**") || strings.Contains(a, "**Bjorn**")) {
+		t.Fatalf("line = %q", a)
+	}
+	if strings.Contains(a, "%!") || strings.Contains(a, "%s") {
+		t.Fatalf("line = %q", a)
+	}
+	for _, l := range funnyLines {
+		if strings.Count(l, "%s") != 1 {
+			t.Fatalf("%q must name the player once", l)
+		}
+	}
+	for _, l := range pairLines {
+		if strings.Count(l, "%s") != 2 {
+			t.Fatalf("%q must name two players", l)
+		}
+	}
+	if len(funnyLines) != 50 || len(pairLines) != 50 {
+		t.Fatalf("%d single and %d pair lines, want 50 and 50", len(funnyLines), len(pairLines))
+	}
+	sawPair := false
+	for i := 0; i < 400; i++ {
+		l := funnyLine(sum, fmt.Sprint(i), false)
+		if strings.Count(l, "**Astrid**") == 1 && strings.Count(l, "**Bjorn**") == 1 {
+			sawPair = true
+		}
+		if strings.Contains(l, "%") {
+			t.Fatalf("line = %q", l)
+		}
+	}
+	for i := 0; i < 400; i++ { // the family-friendly switch keeps to the first lines
+		l := funnyLine(sum, fmt.Sprint(i), true)
+		ok := false
+		for _, c := range append(append([]string{}, funnyLines[:cleanSingles]...), pairLines[:cleanPairs]...) {
+			if strings.Contains(c, "%s") && l == "-# 🎲 "+fmt.Sprintf(c, "**Astrid**", "**Bjorn**") ||
+				l == "-# 🎲 "+fmt.Sprintf(c, "**Bjorn**", "**Astrid**") ||
+				l == "-# 🎲 "+fmt.Sprintf(c, "**Astrid**") || l == "-# 🎲 "+fmt.Sprintf(c, "**Bjorn**") {
+				ok = true
+			}
+		}
+		if !ok {
+			t.Fatalf("a clean line was %q", l)
+		}
+	}
+	if !sawPair {
+		t.Fatal("a pair of players never got a line")
+	}
+	if funnyLine(records.Summary{}, "x", false) != "" {
+		t.Fatal("a line with nobody to name")
+	}
+}
+
+// The day is summed up before the computer rests, once, and again at the
+// end of the day only if more happened.
+func TestDayPostedBeforeRest(t *testing.T) {
+	fake := newFakeDiscord(t)
+	env := setup(t)
+	m := env.m
+	m.opt.DiscordURL = fake.URL
+	turnOnDiscord(t, m)
+	s := m.Settings()
+	s.DiscordDaily = true
+	if err := m.UpdateSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	day := func(h, min int) time.Time { return time.Date(2099, 3, 10, h, min, 0, 0, time.Local) }
+	ev := func(t time.Time, kind, name string) records.Event {
+		return records.Event{T: t.Unix(), Kind: kind, Name: name}
+	}
+	m.mu.Lock()
+	m.legacy().recs.Runs["server-2099-03-10_17-55-00.log"] = []records.Event{
+		ev(day(18, 0), records.Join, "Astrid"),
+		ev(day(18, 5), records.Death, "Astrid"),
+		ev(day(19, 0), records.Leave, "Astrid"),
+	}
+	m.legacy().recs.Posted = "2099-03-09"
+	m.mu.Unlock()
+	count := func() int {
+		t.Helper()
+		waitFor(t, "Discord posts to go out", 20*time.Second, func() bool { return m.discordPending.Load() == 0 })
+		n := 0
+		for _, p := range fake.all() {
+			if strings.Contains(p, "🎲") {
+				n++
+			}
+		}
+		return n
+	}
+
+	m.postDay(m.legacy(), records.Midnight(day(19, 5)), "today", day(19, 5), true)
+	m.postDay(m.legacy(), records.Midnight(day(19, 6)), "today", day(19, 6), true) // asleep again
+	if n := count(); n != 1 {
+		t.Fatalf("%d posts before the rest", n)
+	}
+	m.checkDaily(day(23, 59)) // nothing new
+	if n := count(); n != 1 {
+		t.Fatalf("%d posts at the end of a quiet day", n)
+	}
+	if p := readRecords(t, env.data).Posted; p != "2099-03-10" {
+		t.Fatalf("posted = %s", p)
+	}
+
+	// Another day: more happens after the rest post.
+	m.mu.Lock()
+	m.legacy().recs.Runs["server-2099-03-11_17-55-00.log"] = []records.Event{
+		ev(day(18, 0).AddDate(0, 0, 1), records.Join, "Bjorn"),
+	}
+	m.mu.Unlock()
+	d2 := day(19, 0).AddDate(0, 0, 1)
+	m.postDay(m.legacy(), records.Midnight(d2), "today", d2, true)
+	m.mu.Lock()
+	m.legacy().recs.Runs["server-2099-03-11_17-55-00.log"] = append(m.legacy().recs.Runs["server-2099-03-11_17-55-00.log"],
+		ev(d2.Add(30*time.Minute), records.Death, "Bjorn"))
+	m.mu.Unlock()
+	m.checkDaily(day(23, 59).AddDate(0, 0, 1))
+	if n := count(); n != 3 {
+		t.Fatalf("%d posts in all", n)
+	}
+}
+
+// withoutFun takes the made-up moment off the end of daily posts, which
+// have their own test.
+func withoutFun(posts []string) []string {
+	out := make([]string, len(posts))
+	for i, p := range posts {
+		out[i], _, _ = strings.Cut(p, "\n-# 🎲")
+	}
+	return out
+}
+
+func TestCleanJokesSwitch(t *testing.T) {
+	env := setup(t)
+	m := env.m
+	if m.Status().CleanJokes {
+		t.Fatal("on by default")
+	}
+	on := true
+	if err := m.UpdateAppSettings(AppSettingsChange{CleanJokes: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Status().CleanJokes {
+		t.Fatal("not on after the change")
 	}
 }

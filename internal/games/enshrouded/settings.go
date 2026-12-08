@@ -32,7 +32,7 @@ const (
 var presets = []game.Choice{
 	{Value: "default", Label: "Default: the game as it was made"},
 	{Value: "relaxed", Label: "Relaxed: fewer enemies, more resources"},
-	{Value: "hard", Label: "Hard: more enemies, and fiercer"},
+	{Value: "hard", Label: "Hard: more and fiercer enemies"},
 	{Value: "survival", Label: "Survival: hunger and fiercer enemies"},
 	{Value: "custom", Label: "Custom: the gameSettings in enshrouded_server.json"},
 }
@@ -66,7 +66,7 @@ func (s *server) Schema() game.Schema {
 			Help: fmt.Sprintf("Friends type this when they join (%d to %d characters).", minPassword, maxPassword),
 			Min:  minPassword, Max: maxPassword, Restart: true, Add: true},
 		{Key: "maxPlayers", Scope: game.ServerScope, Kind: "number", Label: "Most players at once", Default: strconv.Itoa(defSlots),
-			Help: "Each player on uses more of the computer: Keen recommends a fast computer for 16.", Min: 1, Max: maxSlots, Restart: true},
+			Help: "Each extra player uses more of the computer: Keen recommends a fast computer for 16.", Min: 1, Max: maxSlots, Restart: true},
 		{Key: "updateOnStart", Scope: game.ServerScope, Kind: "bool", Label: "Update the server when it starts", Default: "true",
 			Help: "Friends need the same version of Enshrouded as the server, and Enshrouded on Steam updates itself."},
 		{Key: "autoRestart", Scope: game.ServerScope, Kind: "bool", Label: "Start it again if it crashes", Default: "true"},

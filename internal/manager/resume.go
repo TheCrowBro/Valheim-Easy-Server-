@@ -142,7 +142,7 @@ func (m *Manager) cantStartLocked(inst *instance) error {
 	if !inst.legacy { // the legacy game has always run wherever the app does
 		if l, why := m.canRunLocked(inst); l == game.CantRun {
 			if why == "" {
-				why = "It can't run on this computer"
+				why = "this computer can't run it"
 			}
 			return fmt.Errorf("%s can't start here: %s.", inst.short(), strings.TrimSuffix(why, "."))
 		}

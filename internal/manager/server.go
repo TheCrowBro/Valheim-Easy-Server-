@@ -393,7 +393,7 @@ func (m *Manager) doStart(ctx context.Context, j *jobCtl, inst *instance, world 
 
 	loading := "Loading the world… The first start after an update can take a few minutes."
 	if w, err := inst.srv.Worlds().Get(world); errors.Is(err, worlds.ErrNotFound) || err == nil && w.NeverSaved {
-		loading = "Making the new world… A world’s first start takes a few minutes."
+		loading = "Making the new world… A world's first start takes a few minutes."
 	}
 	j.step(loading, -1)
 	select {
@@ -898,7 +898,7 @@ func (m *Manager) onExit(run *serverRun, code int) {
 		m.instActivity(inst, "crashed", "", fmt.Sprintf("%s stopped unexpectedly (exit code %d). %s", inst.serverWord(), code, m.exitHintFor(inst)))
 	}
 	if autoRestart {
-		m.instActivity(inst, "info", "", fmt.Sprintf("Restarting %s in %d seconds because \"Restart if it crashes\" is on.", inst.serverObject(), int(m.opt.RestartDelay.Seconds())))
+		m.instActivity(inst, "info", "", fmt.Sprintf("Restarting %s in %d seconds because \"Start it again if it crashes\" is on.", inst.serverObject(), int(m.opt.RestartDelay.Seconds())))
 		time.AfterFunc(m.opt.RestartDelay, func() {
 			m.mu.Lock()
 			still := inst.run == nil && m.ctx.Err() == nil

@@ -309,6 +309,15 @@ func (m *Manager) UpdateAppSettings(ch AppSettingsChange) error {
 			return err
 		}
 	}
+	if ch.CleanJokes != nil {
+		on := *ch.CleanJokes
+		if err := m.updateServers(func(f *servers.File) error {
+			f.App.CleanJokes = &on
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
 	if ch.RouterPorts != nil {
 		on := *ch.RouterPorts
 		if err := m.updateServers(func(f *servers.File) error {

@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,11 @@ const recordsFile = "records.json"
 type recordsData struct {
 	Runs   map[string][]records.Event `json:"runs"`   // by server log name
 	Posted string                     `json:"posted"` // the last day summed up in Discord (2006-01-02)
+	// RestDay and RestSig say that the day was already summed up before
+	// the computer went to rest, and what that summary was built from. The
+	// day is posted again at the end only if more happened since.
+	RestDay string `json:"restDay,omitempty"`
+	RestSig string `json:"restSig,omitempty"`
 }
 
 // loadRecords reads the instance's records file at once. New does this for
@@ -364,6 +370,13 @@ func (m *Manager) checkDaily(now time.Time) {
 }
 
 func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now time.Time) {
+	m.postDay(inst, day, when, now, false)
+}
+
+// postDay sums up a day in the game's Discord channel, once. With resting
+// set, the computer is about to rest, so the day is posted now (it may
+// not be awake at 23:59) and is posted again later only if more happened.
+func (m *Manager) postDay(inst *instance, day time.Time, when string, now time.Time, resting bool) {
 	if inst.srv == nil {
 		return // a game this version doesn't run
 	}
@@ -376,17 +389,40 @@ func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now 
 		m.mu.Unlock()
 		return
 	}
-	inst.recs.Posted = key
 	r := m.discordRulesLocked(inst)
 	m.mu.Unlock()
-	m.saveRecordsFor(inst)
 	if !r.posts() || !r.daily {
+		if !resting { // a rest post is only a bonus: the day's own post still comes
+			m.markDayPosted(inst, key)
+		}
 		return
 	}
 	sum := m.recordsBetween(inst, day, day.AddDate(0, 0, 1), now)
 	if len(sum.Players) == 0 {
+		if !resting {
+			m.markDayPosted(inst, key)
+		}
 		return // nobody played
 	}
+	sig := daySignature(sum)
+	m.mu.Lock()
+	if resting && inst.recs.RestDay == key && inst.recs.RestSig == sig {
+		m.mu.Unlock()
+		return // already summed up before this rest, and nothing new
+	}
+	if !resting && inst.recs.RestDay == key && inst.recs.RestSig == sig {
+		inst.recs.Posted = key // the rest post already said it all
+		m.mu.Unlock()
+		m.saveRecordsFor(inst)
+		return
+	}
+	if resting {
+		inst.recs.RestDay, inst.recs.RestSig = key, sig
+	} else {
+		inst.recs.Posted = key
+	}
+	m.mu.Unlock()
+	m.saveRecordsFor(inst)
 	// The legacy game's post and its activity entries are exactly as they
 	// always were.
 	text := dailyTextFor(inst.srv.Texts(), sum, when)
@@ -397,6 +433,12 @@ func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now 
 			text = playedTextFor(inst.short(), inst.srv.Texts(), sum, when)
 			what = "who played " + inst.short() + " " + when
 		}
+	}
+	m.mu.Lock()
+	clean := m.servers.App.CleanJokesOn()
+	m.mu.Unlock()
+	if line := funnyLine(sum, key+"|"+inst.id, clean); line != "" {
+		text += "\n" + line
 	}
 	text = r.words(inst, text)
 	m.queueDiscord(discordPost{
@@ -410,6 +452,176 @@ func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now 
 			m.discordNote(inst, "discord", "Posted in Discord "+what+".")
 		},
 	})
+}
+
+// markDayPosted records that a day needs no post.
+func (m *Manager) markDayPosted(inst *instance, key string) {
+	m.mu.Lock()
+	inst.recs.Posted = key
+	m.mu.Unlock()
+	m.saveRecordsFor(inst)
+}
+
+// daySignature is what a day's post says, whatever words it uses, so a
+// second post is made only when something changed.
+func daySignature(sum records.Summary) string {
+	var b strings.Builder
+	for _, p := range sum.Players {
+		fmt.Fprintf(&b, "%s:%d:%d;", p.Name, p.Deaths, int(p.PlaySeconds/60))
+	}
+	return b.String()
+}
+
+// postDaysBeforeRest sums up today in each game's channel before the
+// computer goes to rest, so a recap isn't lost because it was asleep at
+// 23:59. Call it once the games have stopped, so their last minutes count.
+func (m *Manager) postDaysBeforeRest() {
+	now := time.Now()
+	day := records.Midnight(now)
+	m.eachInstance(func(inst *instance) { m.postDay(inst, day, "today", now, true) })
+}
+
+// The first cleanSingles of funnyLines and cleanPairs of pairLines are
+// family-friendly: the Settings switch keeps the jokes to those.
+const (
+	cleanSingles = 15
+	cleanPairs   = 15
+)
+
+// funnyLines are the made-up moments in a day's post, about one player
+// ("%s <line>", their name in bold). 15 of the 50 are clean and 35 are
+// grown-up: crude, cheeky, never graphic.
+var funnyLines = []string{
+	"%s forgot which key opens the door and tried all of them twice.",
+	"%s spent ten minutes looking for a base they had built themselves.",
+	"%s swears the lag was not their fault, and the lag disagrees.",
+	"%s said \"one more minute\" and meant an hour.",
+	"%s asked where everyone was, and everyone was right behind them.",
+	"%s got lost on the way to a place they had visited twice.",
+	"%s took the long way round and called it exploring.",
+	"%s was given one job and has questions about it.",
+	"%s gave a speech to a chicken.",
+	"%s named a rock Gerald, and now they are close.",
+	"%s got excited about a rock.",
+	"%s walked in a perfect circle for a surprising amount of time.",
+	"%s called a tree \"a bush with ambition\".",
+	"%s tried to teach the group a secret handshake.",
+	"%s built a very fancy front door on a house with no walls.",
+	"%s spent forty minutes building a very suggestive tower and is calling it \"architecture\".",
+	"%s told everyone they were \"fine\" and was, in fact, not fine.",
+	"%s got completely smashed on in-game ale and tried to fight a sheep.",
+	"%s swore at a door for a full minute, and the door won.",
+	"%s said \"it's not what it looks like\" and it was exactly what it looked like.",
+	"%s spent the whole session pretending to be hungover, and was not pretending.",
+	"%s got friend-zoned by a villager.",
+	"%s shouted a word while falling off a cliff that made the cliff blush.",
+	"%s called a monster \"a right bastard\" and then apologised to it.",
+	"%s gave a motivational speech that was mostly swearing.",
+	"%s waved their huge sword about and refused to hear any jokes about it.",
+	"%s has been very quiet since somebody read out their search history.",
+	"%s took a sip of something suspicious and woke up in a different biome.",
+	"%s said they were \"just popping out for a minute\" and came back three hours and one questionable hat later.",
+	"%s treated a respawn like a hangover: groaning, confused and reaching for water.",
+	"%s blamed their death on \"a very rude cactus\".",
+	"%s swore in front of a priest and is now on a list.",
+	"%s got into a heated argument with a rock and lost.",
+	"%s put on a romantic dinner for one and made it awkward for everyone.",
+	"%s left the party early for \"a shower\" that took ninety minutes.",
+	"%s described themselves as \"a lover, not a fighter\" and then did neither.",
+	"%s asked for five minutes alone with the chest and came out with an alarming amount of gold.",
+	"%s got caught checking out the scenery. Allegedly the scenery.",
+	"%s yelled \"you absolute sod\" at a bridge.",
+	"%s has the confidence of someone who has never read the instructions.",
+	"%s got so lost they started negotiating with the moon.",
+	"%s called in sick to the dungeon.",
+	"%s had an emotional moment with a campfire and nobody is judging.",
+	"%s was caught on camera doing something with a ladder that we will not describe.",
+	"%s drank the mystery potion first, which is how we know it makes you very flirty.",
+	"%s took \"well, that's one way to go\" as a life motto.",
+	"%s described a boss fight as \"a bit of a stiff one\" and would not elaborate.",
+	"%s tried to chat up a skeleton and got ghosted, in a very literal way.",
+	"%s had one drink and an extremely bad idea.",
+	"%s sent a very honest voice message to the wrong channel and left the server in shame.",
+}
+
+// pairLines are the same for two players, each %s a name in bold: 15 clean
+// and 35 grown-up.
+var pairLines = []string{
+	"%s and %s were seen holding hands in front of a campfire, and the campfire is not talking.",
+	"%s's character gave %s's character a big, dramatic kiss on the cheek, and nobody will ever speak of it.",
+	"%s and %s traded hats and have been confused for each other ever since.",
+	"%s and %s tried to build a bridge together and built two bridges that do not meet.",
+	"%s and %s agreed on a plan, then each followed a different one.",
+	"%s kept calling %s by the wrong name and nobody had the heart to say.",
+	"%s and %s spent an hour in a very polite argument about where to put a door.",
+	"%s lent %s a sword and has been hearing about it ever since.",
+	"%s and %s became best friends over a shared love of a very specific rock.",
+	"%s and %s raced to the same chest and got there at exactly the same time.",
+	"%s taught %s a trick and regretted it for the rest of the night.",
+	"%s and %s got lost together and called it a team-building exercise.",
+	"%s gave %s a heartfelt thank-you speech for passing the salt, in a game with no salt.",
+	"%s and %s high-fived at exactly the wrong moment.",
+	"%s and %s made up a secret language that only they understand, and only barely.",
+	"%s and %s disappeared behind a hill for a \"private chat\" and came back with very guilty faces.",
+	"%s and %s were caught sharing a bedroll, and the story keeps changing.",
+	"%s's character gave %s's character a long, slow kiss by the campfire, and everyone politely looked at the stars.",
+	"%s and %s had a heated argument that was, frankly, ninety percent flirting.",
+	"%s dared %s to say something filthy in voice chat. They did. It was a lot.",
+	"%s and %s got properly drunk on in-game ale and started a band, a fight and a rumor.",
+	"%s and %s swore at each other for twenty minutes, then hugged it out.",
+	"%s asked %s for a \"private tutorial\" and got a very loud one.",
+	"%s and %s are definitely a couple now, according to the group chat and no evidence.",
+	"%s and %s shared a bed in a tiny shack, and nobody is ready to discuss it.",
+	"%s sent %s a very suggestive emote, and the next meeting got awkward.",
+	"%s and %s made a pact never to mention what happened in the cave.",
+	"%s flirted with %s so badly that the local wildlife left.",
+	"%s walked in on %s dancing alone, and now they are both pretending it did not happen.",
+	"%s and %s argued over who was the hottest fighter, and the vote ended in a tie and a grudge.",
+	"%s laughed while %s fell off a cliff, then cried laughing for ten minutes.",
+	"%s stole %s's last drink and expects a thank-you.",
+	"%s told %s \"you're not my type\" and then followed them around all night.",
+	"%s and %s had a very public breakup over a shared pickaxe.",
+	"%s propositioned %s with a half-eaten sandwich, and the answer was yes.",
+	"%s told %s a secret that is now everyone's secret.",
+	"%s and %s are \"on a break\", and the group has picked sides.",
+	"%s hit on %s with a pick-up line so bad it counts as a crime.",
+	"%s dared %s to kiss a mushroom, and the mushroom has filed a complaint.",
+	"%s and %s swore a blood oath over a drink and have been insufferable ever since.",
+	"%s and %s argued about who is the better kisser and asked the whole channel to vote.",
+	"%s let %s win and is nursing a bruised ego and a hangover.",
+	"%s and %s got so drunk on ale that they proposed to each other and to a barrel.",
+	"%s was caught staring at %s's backside and claims they were checking the armor.",
+	"%s called %s a stupid, beautiful idiot, and neither will explain.",
+	"%s bet %s a drink that they could not stay serious, and the bar tab is huge.",
+	"%s and %s spent an hour on a \"quick chat\" that sounded a lot like a date.",
+	"%s and %s tried to share a very small boat, and now there is a sequel.",
+	"%s whispered something in %s's ear that made them walk into a tree.",
+	"%s and %s had a very long, very meaningful look over a bowl of stew.",
+}
+
+// funnyLine picks one player and one made-up moment for a day's post. The
+// same day gives the same line, so a day posted twice reads the same.
+func funnyLine(sum records.Summary, seed string, clean bool) string {
+	if len(sum.Players) == 0 {
+		return ""
+	}
+	h := fnv.New32a()
+	h.Write([]byte(seed))
+	for _, p := range sum.Players {
+		h.Write([]byte(p.Name))
+	}
+	n := h.Sum32()
+	singles, pairs := funnyLines, pairLines
+	if clean { // the clean lines come first
+		singles, pairs = singles[:cleanSingles], pairs[:cleanPairs]
+	}
+	name := func(i int) string { return "**" + discord.Escape(sum.Players[i%len(sum.Players)].Name) + "**" }
+	// With two or more players, half the lines are about a pair.
+	if len(sum.Players) > 1 && n%2 == 0 {
+		who := int(n >> 4)
+		return "-# 🎲 " + fmt.Sprintf(pairs[int(n>>12)%len(pairs)], name(who), name(who+1))
+	}
+	return "-# 🎲 " + fmt.Sprintf(singles[int(n>>8)%len(singles)], name(int(n>>4)))
 }
 
 // playedTextFor is the daily post of a game without deaths (spec 6.3): how

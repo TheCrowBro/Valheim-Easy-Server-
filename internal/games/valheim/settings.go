@@ -279,7 +279,7 @@ func (s *Server) Schema() game.Schema {
 		{Key: "port", Scope: game.ServerScope, Kind: "number", Label: "Game port", Default: strconv.Itoa(config.DefaultGamePort),
 			Min: 1024, Max: 65534, Restart: true, Advanced: true},
 		{Key: "updateOnStart", Scope: game.ServerScope, Kind: "bool", Label: "Update the server when it starts", Default: "true"},
-		{Key: "autoRestart", Scope: game.ServerScope, Kind: "bool", Label: "Restart it if it crashes", Default: "true"},
+		{Key: "autoRestart", Scope: game.ServerScope, Kind: "bool", Label: "Start it again if it crashes", Default: "true"},
 		{Key: "saveIntervalMinutes", Scope: game.ServerScope, Kind: "number", Label: "Save every (minutes)", Default: "20",
 			Min: 1, Max: 240, Restart: true, Advanced: true},
 		{Key: "backups", Scope: game.ServerScope, Kind: "number", Label: "Automatic backups to keep", Default: "4",

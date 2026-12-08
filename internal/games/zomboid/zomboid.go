@@ -242,7 +242,7 @@ func (s *server) ExitHint(tail []string) string {
 	case has("Failed to connect to Steam servers"):
 		return "The Project Zomboid server couldn't reach Steam, which it needs to start. Check this computer's internet connection, then start it again."
 	case has("Could not reserve enough space", "Invalid maximum heap size", "Too small maximum heap", "Initial heap size set to a larger value"):
-		return "Java couldn't have the memory Project Zomboid's settings give it. Lower \"Java memory\" in Project Zomboid's settings, or close other programs."
+		return "Java couldn't get the memory Project Zomboid's settings give it. Lower \"Java memory\" in Project Zomboid's settings, or close other programs."
 	case has("java.lang.OutOfMemoryError"):
 		return "The Project Zomboid server ran out of memory. Raise \"Java memory\" in Project Zomboid's settings."
 	case has("Exiting due to errors loading"):

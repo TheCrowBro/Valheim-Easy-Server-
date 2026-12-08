@@ -223,7 +223,7 @@ func (m *Manager) AddGame(in AddGameRequest) (AddedGame, error) {
 	id := info.ID // one server per game this round: its id is the game's
 	inst, srv := m.serverForGame(g)
 	if inst != nil {
-		return AddedGame{}, fmt.Errorf("%s is added already.", info.Short)
+		return AddedGame{}, fmt.Errorf("%s has already been added.", info.Short)
 	}
 	if l, why := canRunHere(info); l != game.Runs {
 		if why == "" {
@@ -280,7 +280,7 @@ func (m *Manager) AddGame(in AddGameRequest) (AddedGame, error) {
 	}
 	err = m.updateServers(func(f *servers.File) error {
 		if f.Instance(id) != nil {
-			return fmt.Errorf("%s is added already.", info.Short)
+			return fmt.Errorf("%s has already been added.", info.Short)
 		}
 		f.Instances = append(f.Instances, entry)
 		if in.Star && !slices.Contains(f.App.Stars, id) {
@@ -525,7 +525,7 @@ func (m *Manager) showLegacy(in AddGameRequest) (AddedGame, error) {
 	hidden := m.isHiddenLocked(inst)
 	m.mu.Unlock()
 	if !hidden {
-		return AddedGame{}, fmt.Errorf("%s is added already.", inst.short())
+		return AddedGame{}, fmt.Errorf("%s has already been added.", inst.short())
 	}
 	err := m.updateServers(func(f *servers.File) error {
 		if e := f.Instance(inst.id); e != nil {

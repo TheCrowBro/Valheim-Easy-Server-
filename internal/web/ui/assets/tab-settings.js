@@ -158,7 +158,7 @@ function discordSection(g, v) {
       was.on && was.webhook && !was.guildOK ? callout('warn', 'alert', h('p', { class: 'small' },
         'This channel is in another Discord server than the main channel, so the bot’s command for this game won’t work there.')) : null,
       switchRow('Also post when it stops', 'So nobody tries to join a server that’s gone.', { checked: d.stopped, onchange: set('stopped') }),
-      switchRow('Post who died the most each day', 'At 23:59, if anyone played that day.', { checked: d.daily, onchange: set('daily') }),
+      switchRow('Post who died the most each day', 'At 23:59, or just before the computer rests, if anyone played that day.', { checked: d.daily, onchange: set('daily') }),
       switchRow('Include the password', 'Hidden as a spoiler until it’s clicked. Only if the channel is just for your friends.', { checked: d.password, onchange: set('password') })) : null);
 }
 

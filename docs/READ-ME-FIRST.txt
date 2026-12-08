@@ -17,8 +17,8 @@ Valheim, Minecraft (Java Edition), Terraria, Necesse, Vintage Story,
 Project Zomboid, Enshrouded, Core Keeper, Palworld, Satisfactory and
 Windrose. On Windows, the app can host all of them. Valheim is the one that
 has been running for a long time. The others are new, and marked "Preview"
-in the app: they are meant to work and are still being tried out with real
-servers, so tell the owner if anything looks wrong.
+in the app: they should work but are still being tested with real servers,
+so tell the owner if anything looks wrong.
 
 
 SETTING UP (once, on the server computer)
@@ -157,7 +157,9 @@ A small helper on your JetKVM does the waking. Set it up under "App",
      New Application, then Bot, then Reset Token, and paste the token
      in the app.
   2. On the JetKVM's page, under Settings, Advanced: turn on Developer
-     Mode and paste the key the app shows into SSH Public Key.
+     Mode and paste the key the app shows into SSH Public Key. Open the
+     JetKVM by its local address in your browser, not through the JetKVM
+     cloud site, which hides the SSH key box.
   3. Click "Install on the JetKVM", then add the bot to your Discord
      server with the link the app shows.
 Then test it once: click Sleep, wait a minute and type a game's command in
