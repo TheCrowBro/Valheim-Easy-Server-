@@ -399,8 +399,8 @@ func TestFunnyLine(t *testing.T) {
 			t.Fatalf("%q must name two players", l)
 		}
 	}
-	if len(funnyLines)+len(pairLines) < 100 {
-		t.Fatalf("only %d lines", len(funnyLines)+len(pairLines))
+	if len(funnyLines) != 50 || len(pairLines) != 50 {
+		t.Fatalf("%d single and %d pair lines, want 50 and 50", len(funnyLines), len(pairLines))
 	}
 	sawPair := false
 	for i := 0; i < 400; i++ {
