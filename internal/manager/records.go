@@ -479,24 +479,117 @@ func (m *Manager) postDaysBeforeRest() {
 }
 
 // funnyLines are the made-up moments in a day's post. Each says something
-// harmless about one player; %s is their name in bold.
+// harmless about one player: "%s <line>" with their name in bold.
 var funnyLines = []string{
+	"%s forgot which key opens the door and tried all of them twice.",
 	"%s spent ten minutes looking for a base they had built themselves.",
-	"%s swears the lag was not their fault. The lag disagrees.",
-	"%s tried to be stealthy and announced it in voice chat.",
+	"%s swears the lag was not their fault, and the lag disagrees.",
+	"%s tried to be stealthy and announced it to everyone.",
 	"%s said \"one more minute\" and meant an hour.",
 	"%s was last seen explaining the plan to nobody in particular.",
 	"%s found something shiny and ignored everyone else for a while.",
-	"%s asked where everyone was. Everyone was right behind them.",
+	"%s asked where everyone was, and everyone was right behind them.",
 	"%s lent out their best gear and did not get it back.",
 	"%s got lost on the way to a place they had visited twice.",
-	"%s blamed the controls. The controls had no comment.",
-	"%s started building something big. It is, officially, a work in progress.",
+	"%s blamed the controls, and the controls had no comment.",
+	"%s started building something big that is officially a work in progress.",
 	"%s took the long way round and called it exploring.",
 	"%s ran straight into the one thing everyone had warned them about.",
-	"%s declared the day a success. The others are still deciding.",
+	"%s declared the day a success, and the others are still deciding.",
 	"%s was given one job and has questions about it.",
 	"%s forgot to save, then remembered the app does that, then felt better.",
+	"%s talked to a scarecrow for a full minute before noticing.",
+	"%s tried to pet something that did not want to be petted.",
+	"%s built a very fancy front door on a house with no walls.",
+	"%s said \"I know a shortcut\" and was never seen again, briefly.",
+	"%s spent the whole evening collecting something nobody asked for.",
+	"%s dropped something important and watched it roll away with dignity.",
+	"%s walked into a wall and looked around as if somebody else did it.",
+	"%s told everyone the plan was foolproof, then met a fool.",
+	"%s did a victory dance one second too early.",
+	"%s carried far too many things and refused to drop any of them.",
+	"%s opened the map, turned it around, and closed it again.",
+	"%s heard a strange noise and went to investigate on purpose.",
+	"%s said \"that looks safe\" about something that was not safe.",
+	"%s spent an hour on a hat.",
+	"%s named their sword and now will not stop talking about it.",
+	"%s tried to sneak past a monster by waving politely.",
+	"%s fell off the same ledge on purpose to check it was still there.",
+	"%s got excited about a rock.",
+	"%s was very sure it was left, and it was right.",
+	"%s announced a break and then did not take one.",
+	"%s crafted nine of the wrong thing.",
+	"%s tried to cook dinner and made a serious mistake.",
+	"%s told a long story about a fish.",
+	"%s arrived late and acted as though everyone else were early.",
+	"%s made a very confident decision and then reversed it.",
+	"%s asked \"are we there yet?\" about a place they could see.",
+	"%s proudly showed off a base that is mostly a fence.",
+	"%s spent the evening on a quest only they knew about.",
+	"%s got distracted by a butterfly.",
+	"%s said \"I will just look\" and came back with everything.",
+	"%s tried to teach the group a secret handshake.",
+	"%s hoarded the good snacks, in a game with no snacks.",
+	"%s was certain the door was locked, and it was not even a door.",
+	"%s took a very long time to say something quite short.",
+	"%s put a lot of effort into a joke that only they understood.",
+	"%s walked in a perfect circle for a surprising amount of time.",
+	"%s tried to leave a game they were still hosting, in spirit.",
+	"%s gave a speech to a chicken.",
+	"%s made a bridge and then stood on the wrong side of it.",
+	"%s looked for a clue in all the wrong places and found a sandwich.",
+	"%s lost an argument with a door.",
+	"%s declared themselves the best at this and then fell in a hole.",
+	"%s shouted \"I've got it!\" and had not got it.",
+	"%s set out to be quick, and took the scenic route instead.",
+	"%s had a very big idea at a very small moment.",
+	"%s named a rock Gerald, and now they are close.",
+	"%s asked for directions from someone who was also lost.",
+	"%s tried to be brave and settled for loud.",
+	"%s walked off with someone else's favorite tool and returned it with ceremony.",
+	"%s said \"trust me\" and there was a pause.",
+	"%s brought a bucket to a puddle and still lost.",
+	"%s dug a hole to China and found a worm.",
+	"%s stepped on one tiny thing and reacted as if it were a dragon.",
+	"%s tried to be quiet, but their footsteps had other plans.",
+	"%s wandered off to find something and found nothing but a nice view.",
+	"%s forgot what they were doing in the middle of doing it.",
+	"%s practiced a heroic pose in front of a mirror, in a game with no mirrors.",
+	"%s dropped a perfectly good plan to chase a better idea.",
+	"%s told everyone to stay calm in a very loud voice.",
+	"%s declared a snack break and ate every snack.",
+	"%s tried to high five someone who was not looking.",
+	"%s built a throne and sat in it a little too long.",
+	"%s volunteered to go first and then reconsidered.",
+	"%s had one tiny problem and a very large number of opinions about it.",
+	"%s called a tree \"a bush with ambition\".",
+	"%s hummed the same tune for an hour, and now so does everyone else.",
+	"%s hit the wrong button with great confidence.",
+	"%s learned a very important lesson and forgot it immediately.",
+	"%s tried a new strategy that was the old strategy with more shouting.",
+	"%s claimed the best spot, and the best spot was somewhere else.",
+	"%s said \"I am not scared\" a little too fast.",
+	"%s lost their place in a list of three things.",
+	"%s made a small mistake and built a monument to it.",
+	"%s did something clever by accident and took full credit.",
+	"%s left a trail of breadcrumbs, then fed the birds.",
+	"%s tried to buy something in a world with no shops.",
+	"%s was last to arrive and first to complain about the lateness.",
+	"%s got the whole group lost and called it a team-building exercise.",
+	"%s turned out to be in the wrong place at the right time.",
+	"%s spent a long time rehearsing for a conversation that never happened.",
+	"%s thought they heard their name and ran toward it.",
+	"%s packed for a long trip and went ten steps.",
+	"%s stood very still and hoped the problem would leave.",
+	"%s stared at a river and made some serious decisions about it.",
+	"%s did not hear a word anyone said, and agreed enthusiastically.",
+}
+
+// pairLines are the same for two players; each %s is a name in bold.
+var pairLines = []string{
+	"%s and %s were seen holding hands in front of a campfire, and the campfire is not talking.",
+	"%s's character gave %s's character a big, dramatic kiss on the cheek, and nobody will ever speak of it.",
+	"%s and %s traded hats and have been confused for each other ever since.",
 }
 
 // funnyLine picks one player and one made-up moment for a day's post. The
@@ -511,9 +604,13 @@ func funnyLine(sum records.Summary, seed string) string {
 		h.Write([]byte(p.Name))
 	}
 	n := h.Sum32()
-	who := sum.Players[int(n)%len(sum.Players)].Name
-	line := funnyLines[int(n>>8)%len(funnyLines)]
-	return "-# 🎲 " + fmt.Sprintf(line, "**"+discord.Escape(who)+"**")
+	name := func(i int) string { return "**" + discord.Escape(sum.Players[i%len(sum.Players)].Name) + "**" }
+	// With two or more players, one line in eight is about a pair.
+	if len(sum.Players) > 1 && n%8 == 0 {
+		who := int(n >> 4)
+		return "-# 🎲 " + fmt.Sprintf(pairLines[int(n>>12)%len(pairLines)], name(who), name(who+1))
+	}
+	return "-# 🎲 " + fmt.Sprintf(funnyLines[int(n>>8)%len(funnyLines)], name(int(n>>4)))
 }
 
 // playedTextFor is the daily post of a game without deaths (spec 6.3): how

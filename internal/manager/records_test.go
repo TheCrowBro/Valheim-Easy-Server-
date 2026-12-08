@@ -2,6 +2,7 @@ package manager
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -392,6 +393,27 @@ func TestFunnyLine(t *testing.T) {
 		if strings.Count(l, "%s") != 1 {
 			t.Fatalf("%q must name the player once", l)
 		}
+	}
+	for _, l := range pairLines {
+		if strings.Count(l, "%s") != 2 {
+			t.Fatalf("%q must name two players", l)
+		}
+	}
+	if len(funnyLines)+len(pairLines) < 100 {
+		t.Fatalf("only %d lines", len(funnyLines)+len(pairLines))
+	}
+	sawPair := false
+	for i := 0; i < 400; i++ {
+		l := funnyLine(sum, fmt.Sprint(i))
+		if strings.Count(l, "**Astrid**") == 1 && strings.Count(l, "**Bjorn**") == 1 {
+			sawPair = true
+		}
+		if strings.Contains(l, "%") {
+			t.Fatalf("line = %q", l)
+		}
+	}
+	if !sawPair {
+		t.Fatal("a pair of players never got a line")
 	}
 	if funnyLine(records.Summary{}, "x") != "" {
 		t.Fatal("a line with nobody to name")
