@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,6 +31,11 @@ const recordsFile = "records.json"
 type recordsData struct {
 	Runs   map[string][]records.Event `json:"runs"`   // by server log name
 	Posted string                     `json:"posted"` // the last day summed up in Discord (2006-01-02)
+	// RestDay and RestSig say that the day was already summed up before
+	// the computer went to rest, and what that summary was built from. The
+	// day is posted again at the end only if more happened since.
+	RestDay string `json:"restDay,omitempty"`
+	RestSig string `json:"restSig,omitempty"`
 }
 
 // loadRecords reads the instance's records file at once. New does this for
@@ -364,6 +370,13 @@ func (m *Manager) checkDaily(now time.Time) {
 }
 
 func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now time.Time) {
+	m.postDay(inst, day, when, now, false)
+}
+
+// postDay sums up a day in the game's Discord channel, once. With resting
+// set, the computer is about to rest, so the day is posted now (it may
+// not be awake at 23:59) and is posted again later only if more happened.
+func (m *Manager) postDay(inst *instance, day time.Time, when string, now time.Time, resting bool) {
 	if inst.srv == nil {
 		return // a game this version doesn't run
 	}
@@ -376,17 +389,40 @@ func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now 
 		m.mu.Unlock()
 		return
 	}
-	inst.recs.Posted = key
 	r := m.discordRulesLocked(inst)
 	m.mu.Unlock()
-	m.saveRecordsFor(inst)
 	if !r.posts() || !r.daily {
+		if !resting { // a rest post is only a bonus: the day's own post still comes
+			m.markDayPosted(inst, key)
+		}
 		return
 	}
 	sum := m.recordsBetween(inst, day, day.AddDate(0, 0, 1), now)
 	if len(sum.Players) == 0 {
+		if !resting {
+			m.markDayPosted(inst, key)
+		}
 		return // nobody played
 	}
+	sig := daySignature(sum)
+	m.mu.Lock()
+	if resting && inst.recs.RestDay == key && inst.recs.RestSig == sig {
+		m.mu.Unlock()
+		return // already summed up before this rest, and nothing new
+	}
+	if !resting && inst.recs.RestDay == key && inst.recs.RestSig == sig {
+		inst.recs.Posted = key // the rest post already said it all
+		m.mu.Unlock()
+		m.saveRecordsFor(inst)
+		return
+	}
+	if resting {
+		inst.recs.RestDay, inst.recs.RestSig = key, sig
+	} else {
+		inst.recs.Posted = key
+	}
+	m.mu.Unlock()
+	m.saveRecordsFor(inst)
 	// The legacy game's post and its activity entries are exactly as they
 	// always were.
 	text := dailyTextFor(inst.srv.Texts(), sum, when)
@@ -397,6 +433,9 @@ func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now 
 			text = playedTextFor(inst.short(), inst.srv.Texts(), sum, when)
 			what = "who played " + inst.short() + " " + when
 		}
+	}
+	if line := funnyLine(sum, key+"|"+inst.id); line != "" {
+		text += "\n" + line
 	}
 	text = r.words(inst, text)
 	m.queueDiscord(discordPost{
@@ -410,6 +449,71 @@ func (m *Manager) checkDailyFor(inst *instance, day time.Time, when string, now 
 			m.discordNote(inst, "discord", "Posted in Discord "+what+".")
 		},
 	})
+}
+
+// markDayPosted records that a day needs no post.
+func (m *Manager) markDayPosted(inst *instance, key string) {
+	m.mu.Lock()
+	inst.recs.Posted = key
+	m.mu.Unlock()
+	m.saveRecordsFor(inst)
+}
+
+// daySignature is what a day's post says, whatever words it uses, so a
+// second post is made only when something changed.
+func daySignature(sum records.Summary) string {
+	var b strings.Builder
+	for _, p := range sum.Players {
+		fmt.Fprintf(&b, "%s:%d:%d;", p.Name, p.Deaths, int(p.PlaySeconds/60))
+	}
+	return b.String()
+}
+
+// postDaysBeforeRest sums up today in each game's channel before the
+// computer goes to rest, so a recap isn't lost because it was asleep at
+// 23:59. Call it once the games have stopped, so their last minutes count.
+func (m *Manager) postDaysBeforeRest() {
+	now := time.Now()
+	day := records.Midnight(now)
+	m.eachInstance(func(inst *instance) { m.postDay(inst, day, "today", now, true) })
+}
+
+// funnyLines are the made-up moments in a day's post. Each says something
+// harmless about one player; %s is their name in bold.
+var funnyLines = []string{
+	"%s spent ten minutes looking for a base they had built themselves.",
+	"%s swears the lag was not their fault. The lag disagrees.",
+	"%s tried to be stealthy and announced it in voice chat.",
+	"%s said \"one more minute\" and meant an hour.",
+	"%s was last seen explaining the plan to nobody in particular.",
+	"%s found something shiny and ignored everyone else for a while.",
+	"%s asked where everyone was. Everyone was right behind them.",
+	"%s lent out their best gear and did not get it back.",
+	"%s got lost on the way to a place they had visited twice.",
+	"%s blamed the controls. The controls had no comment.",
+	"%s started building something big. It is, officially, a work in progress.",
+	"%s took the long way round and called it exploring.",
+	"%s ran straight into the one thing everyone had warned them about.",
+	"%s declared the day a success. The others are still deciding.",
+	"%s was given one job and has questions about it.",
+	"%s forgot to save, then remembered the app does that, then felt better.",
+}
+
+// funnyLine picks one player and one made-up moment for a day's post. The
+// same day gives the same line, so a day posted twice reads the same.
+func funnyLine(sum records.Summary, seed string) string {
+	if len(sum.Players) == 0 {
+		return ""
+	}
+	h := fnv.New32a()
+	h.Write([]byte(seed))
+	for _, p := range sum.Players {
+		h.Write([]byte(p.Name))
+	}
+	n := h.Sum32()
+	who := sum.Players[int(n)%len(sum.Players)].Name
+	line := funnyLines[int(n>>8)%len(funnyLines)]
+	return "-# 🎲 " + fmt.Sprintf(line, "**"+discord.Escape(who)+"**")
 }
 
 // playedTextFor is the daily post of a game without deaths (spec 6.3): how

@@ -83,6 +83,7 @@ func (m *Manager) Hibernate(reason string) error {
 		})
 		m.mu.Unlock()
 		m.stopForRest(ctx, j, running)
+		m.postDaysBeforeRest()
 		m.mu.Lock()
 		// A restart still owed from an earlier sleep stays owed: the computer
 		// may have woken by itself (a timer) and gone back to sleep since,

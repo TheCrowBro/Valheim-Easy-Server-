@@ -524,7 +524,7 @@ func TestDailyPostsPerGame(t *testing.T) {
 	m.checkDaily(day(0, 23, 59).Add(30 * time.Second)) // the next check that minute
 	waitFor(t, "the daily posts", 20*time.Second, func() bool { return len(api.all()) >= 3 })
 	waitFor(t, "nothing left to post", 5*time.Second, func() bool { return m.discordPending.Load() == 0 })
-	main, own := api.postsIn(mainHook), api.postsIn(otherHook)
+	main, own := withoutFun(api.postsIn(mainHook)), withoutFun(api.postsIn(otherHook))
 	wantMain := []string{
 		dailyText(valheimDay, "today"), // Valheim's, exactly as always
 		"Tundra · 💀 **Kai** died the most today: once\n-# Longest life: Kai, 1 h 30 min",
