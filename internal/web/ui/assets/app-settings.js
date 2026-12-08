@@ -89,7 +89,11 @@ function updatesCard(app) {
     h('div', { class: 'toggle-row ruled-top' },
       h('div', { class: 'grow' }, h('div', { class: 'title' }, mac ? 'Start this app when you log in' : 'Start this app when Windows starts'),
         h('div', { class: 'help' }, mac ? 'Opens quietly in the background. Open Valheim Easy Server again from the Applications folder to see the control panel.' : 'Opens quietly in the background (look for its icon in the taskbar corner).')),
-      toggle({ checked: !!view.launchOnLogin, 'data-action': 'app-login', 'aria-label': mac ? 'Start when you log in' : 'Start with Windows' })));
+      toggle({ checked: !!view.launchOnLogin, 'data-action': 'app-login', 'aria-label': mac ? 'Start when you log in' : 'Start with Windows' })),
+    h('div', { class: 'toggle-row ruled-top' },
+      h('div', { class: 'grow' }, h('div', { class: 'title' }, 'Keep the daily post’s jokes family-friendly'),
+        h('div', { class: 'help' }, 'The daily Discord post ends with a made-up line about a random player or two. Most of the lines are grown-up. Turn this on to keep to the clean ones.')),
+      toggle({ checked: !!app.status.cleanJokes, 'data-action': 'app-clean-jokes', 'aria-label': 'Keep the daily post’s jokes family-friendly', disabled: !!saving })));
 }
 
 function routerCard(app) {
@@ -210,6 +214,7 @@ export default {
     timer = setInterval(() => { loadStats(); api('/api/router').then((r) => { router = r; redraw(); }).catch(() => {}); }, 15000);
     const A = app.actions;
     A['app-auto-update'] = (d, el) => save({ autoUpdate: el.checked }, el.checked ? 'The app updates itself.' : 'The app won’t update itself.');
+    A['app-clean-jokes'] = (d, el) => save({ cleanJokes: el.checked }, el.checked ? 'The daily post’s jokes stay family-friendly.' : 'The daily post’s jokes can be grown-up.');
     A['app-router'] = (d, el) => save({ routerPorts: el.checked }, el.checked ? 'The app opens router ports for running games.' : 'The app doesn’t open router ports now.');
     A['app-router-check'] = async () => {
       try { await api('/api/router/check', { method: 'POST', body: {} }); toast('Checking the router again…', 'info'); } catch (e) { toast(e.message, 'bad', 9000); }

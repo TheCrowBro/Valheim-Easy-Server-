@@ -219,6 +219,7 @@ func (m *Manager) gamesStatusLocked(st *Status, lan []string, legacy gameView) {
 	st.Sidebar = SidebarStatus{ActiveOpen: m.servers.App.ActiveListOpen(), InactiveOpen: m.servers.App.InactiveListOpen()}
 	st.Router = m.routerSummaryLocked() // N
 	st.SafeMode = m.safeMode
+	st.CleanJokes = m.servers.App.CleanJokesOn()
 }
 
 // gameWarningsLocked are a non-legacy game's own warnings, from memory:

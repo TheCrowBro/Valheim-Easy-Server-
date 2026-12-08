@@ -143,7 +143,7 @@ Each time a game is online, its channel gets a message. This is what Valheim's l
   > 💀 **Bjorn** died the most today: 5 times<br>
   > <sub>Also died: Astrid 3, Sigrid 1 · Longest life: Astrid, 2 h 10 min</sub>
 
-  When nobody died, it says so. A small line at the end says something silly, and often a bit rude, about one or two random players that day. If the computer goes to rest before 23:59 (for example after `/cmnd sleep`), the message is posted just before it does, and again at the end of the day only if more happened. If the computer was off at 23:59, the message comes once it's back, about "yesterday".
+  When nobody died, it says so. A small line at the end says something silly, and often a bit rude, about one or two random players that day. Under **App → Settings**, **Keep the daily post’s jokes family-friendly** limits it to the clean ones. If the computer goes to rest before 23:59 (for example after `/cmnd sleep`), the message is posted just before it does, and again at the end of the day only if more happened. If the computer was off at 23:59, the message comes once it's back, about "yesterday".
 - The **How friends join** card shows when the code was posted, or why it couldn't be. If Discord can't be reached, the app tries again for a couple of minutes.
 - Turning it on while the server is online posts the code straight away. If the app is closed and opened again while the server runs, the code isn't posted twice.
 - With Crossplay off, the message has the server's internet address instead of a join code. Nobody gets pinged by the message.

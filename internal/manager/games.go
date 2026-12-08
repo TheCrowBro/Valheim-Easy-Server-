@@ -544,13 +544,14 @@ type GameSettingsChange struct {
 
 // AppSettingsChange is what POST /api/app/settings changes: the app-wide
 // settings, only the parts that are set. All but RouterPorts are in
-// settings.json, with the meanings they have today; RouterPorts is
-// servers.json app.routerPorts (N reacts through routerPortsChanged).
+// settings.json, with the meanings they have today; RouterPorts and
+// CleanJokes are servers.json app.routerPorts and app.cleanJokes (N reacts through routerPortsChanged).
 type AppSettingsChange struct {
 	IdleHibernate  *bool `json:"idleHibernate,omitempty"`
 	IdleMinutes    *int  `json:"idleMinutes,omitempty"`
 	AutoUpdate     *bool `json:"autoUpdate,omitempty"`
 	StartAfterWake *bool `json:"startAfterWake,omitempty"`
+	CleanJokes     *bool `json:"cleanJokes,omitempty"`
 	RouterPorts    *bool `json:"routerPorts,omitempty"`
 }
 

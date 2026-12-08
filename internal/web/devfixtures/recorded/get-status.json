@@ -794,6 +794,7 @@
     "online": 3,
     "playing": 5,
     "router": null,
-    "safeMode": ""
+    "safeMode": "",
+    "cleanJokes": false
   }
 }

@@ -379,8 +379,8 @@ func TestGameLogRunsKeptByTheirCopy(t *testing.T) {
 
 func TestFunnyLine(t *testing.T) {
 	sum := records.Summary{Players: []records.Player{{Name: "Astrid"}, {Name: "Bjorn"}}}
-	a := funnyLine(sum, "2099-03-10|x")
-	if a != funnyLine(sum, "2099-03-10|x") {
+	a := funnyLine(sum, "2099-03-10|x", false)
+	if a != funnyLine(sum, "2099-03-10|x", false) {
 		t.Fatal("the same day gave a different line")
 	}
 	if !strings.HasPrefix(a, "-# 🎲 ") || !(strings.Contains(a, "**Astrid**") || strings.Contains(a, "**Bjorn**")) {
@@ -404,7 +404,7 @@ func TestFunnyLine(t *testing.T) {
 	}
 	sawPair := false
 	for i := 0; i < 400; i++ {
-		l := funnyLine(sum, fmt.Sprint(i))
+		l := funnyLine(sum, fmt.Sprint(i), false)
 		if strings.Count(l, "**Astrid**") == 1 && strings.Count(l, "**Bjorn**") == 1 {
 			sawPair = true
 		}
@@ -412,10 +412,24 @@ func TestFunnyLine(t *testing.T) {
 			t.Fatalf("line = %q", l)
 		}
 	}
+	for i := 0; i < 400; i++ { // the family-friendly switch keeps to the first lines
+		l := funnyLine(sum, fmt.Sprint(i), true)
+		ok := false
+		for _, c := range append(append([]string{}, funnyLines[:cleanSingles]...), pairLines[:cleanPairs]...) {
+			if strings.Contains(c, "%s") && l == "-# 🎲 "+fmt.Sprintf(c, "**Astrid**", "**Bjorn**") ||
+				l == "-# 🎲 "+fmt.Sprintf(c, "**Bjorn**", "**Astrid**") ||
+				l == "-# 🎲 "+fmt.Sprintf(c, "**Astrid**") || l == "-# 🎲 "+fmt.Sprintf(c, "**Bjorn**") {
+				ok = true
+			}
+		}
+		if !ok {
+			t.Fatalf("a clean line was %q", l)
+		}
+	}
 	if !sawPair {
 		t.Fatal("a pair of players never got a line")
 	}
-	if funnyLine(records.Summary{}, "x") != "" {
+	if funnyLine(records.Summary{}, "x", false) != "" {
 		t.Fatal("a line with nobody to name")
 	}
 }
@@ -496,4 +510,19 @@ func withoutFun(posts []string) []string {
 		out[i], _, _ = strings.Cut(p, "\n-# 🎲")
 	}
 	return out
+}
+
+func TestCleanJokesSwitch(t *testing.T) {
+	env := setup(t)
+	m := env.m
+	if m.Status().CleanJokes {
+		t.Fatal("on by default")
+	}
+	on := true
+	if err := m.UpdateAppSettings(AppSettingsChange{CleanJokes: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if !m.Status().CleanJokes {
+		t.Fatal("not on after the change")
+	}
 }

@@ -434,7 +434,10 @@ func (m *Manager) postDay(inst *instance, day time.Time, when string, now time.T
 			what = "who played " + inst.short() + " " + when
 		}
 	}
-	if line := funnyLine(sum, key+"|"+inst.id); line != "" {
+	m.mu.Lock()
+	clean := m.servers.App.CleanJokesOn()
+	m.mu.Unlock()
+	if line := funnyLine(sum, key+"|"+inst.id, clean); line != "" {
 		text += "\n" + line
 	}
 	text = r.words(inst, text)
@@ -477,6 +480,13 @@ func (m *Manager) postDaysBeforeRest() {
 	day := records.Midnight(now)
 	m.eachInstance(func(inst *instance) { m.postDay(inst, day, "today", now, true) })
 }
+
+// The first cleanSingles of funnyLines and cleanPairs of pairLines are
+// family-friendly: the Settings switch keeps the jokes to those.
+const (
+	cleanSingles = 15
+	cleanPairs   = 15
+)
 
 // funnyLines are the made-up moments in a day's post, about one player
 // ("%s <line>", their name in bold). 15 of the 50 are clean and 35 are
@@ -591,7 +601,7 @@ var pairLines = []string{
 
 // funnyLine picks one player and one made-up moment for a day's post. The
 // same day gives the same line, so a day posted twice reads the same.
-func funnyLine(sum records.Summary, seed string) string {
+func funnyLine(sum records.Summary, seed string, clean bool) string {
 	if len(sum.Players) == 0 {
 		return ""
 	}
@@ -601,13 +611,17 @@ func funnyLine(sum records.Summary, seed string) string {
 		h.Write([]byte(p.Name))
 	}
 	n := h.Sum32()
+	singles, pairs := funnyLines, pairLines
+	if clean { // the clean lines come first
+		singles, pairs = singles[:cleanSingles], pairs[:cleanPairs]
+	}
 	name := func(i int) string { return "**" + discord.Escape(sum.Players[i%len(sum.Players)].Name) + "**" }
 	// With two or more players, half the lines are about a pair.
 	if len(sum.Players) > 1 && n%2 == 0 {
 		who := int(n >> 4)
-		return "-# 🎲 " + fmt.Sprintf(pairLines[int(n>>12)%len(pairLines)], name(who), name(who+1))
+		return "-# 🎲 " + fmt.Sprintf(pairs[int(n>>12)%len(pairs)], name(who), name(who+1))
 	}
-	return "-# 🎲 " + fmt.Sprintf(funnyLines[int(n>>8)%len(funnyLines)], name(int(n>>4)))
+	return "-# 🎲 " + fmt.Sprintf(singles[int(n>>8)%len(singles)], name(int(n>>4)))
 }
 
 // playedTextFor is the daily post of a game without deaths (spec 6.3): how
