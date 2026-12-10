@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/binary"
+	"fmt"
 	"net"
 	"time"
 )
@@ -41,6 +42,31 @@ func SleepPacket(mac net.HardwareAddr, secret string, now time.Time, nonce []byt
 	h := hmac.New(sha256.New, []byte(secret))
 	h.Write(p)
 	return h.Sum(p)
+}
+
+// SleepProblem says why a packet that looks like a sleep request was not
+// accepted, in words for the activity feed, or "" when it isn't one or is
+// fine. A request signed with the wrong secret means the waker on the KVM
+// has an old copy of the settings; one far from this computer's clock means
+// the KVM's clock is off.
+func SleepProblem(b []byte, secret string, now time.Time) string {
+	if len(b) != sleepLen || string(b[:len(sleepMarker)]) != sleepMarker {
+		return ""
+	}
+	if secret == "" {
+		return "this app has no sleep key yet"
+	}
+	body, sum := b[:sleepLen-sha256.Size], b[sleepLen-sha256.Size:]
+	h := hmac.New(sha256.New, []byte(secret))
+	h.Write(body)
+	if !hmac.Equal(sum, h.Sum(nil)) {
+		return "it was signed with a different key, so the helper on the JetKVM is out of date: install it again from the Discord page"
+	}
+	at := time.Unix(int64(binary.BigEndian.Uint64(body[len(sleepMarker)+6:])), 0)
+	if d := now.Sub(at); d > SleepWindow || d < -SleepWindow {
+		return fmt.Sprintf("the clocks of the JetKVM and this computer are %s apart (more than %s)", d.Round(time.Second).Abs(), SleepWindow)
+	}
+	return ""
 }
 
 // ParseSleep reads a sleep request: the adapter it is for and its nonce,

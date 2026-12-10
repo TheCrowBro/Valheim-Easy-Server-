@@ -69,8 +69,16 @@ func (m *Manager) hearWakeSignals(conn net.PacketConn) {
 			time.Sleep(100 * time.Millisecond) // don't spin if it keeps failing
 			continue
 		}
-		if mac, nonce, ok := m.sleepRequest(buf[:n]); ok && wol.Mine(mac) {
-			m.sleepFromDiscord(nonce)
+		if mac, nonce, ok := m.sleepRequest(buf[:n]); ok {
+			if wol.Mine(mac) {
+				m.sleepFromDiscord(nonce)
+			} else {
+				m.sleepIgnored("it is for another computer's network adapter (" + mac.String() + ")")
+			}
+			continue
+		}
+		if why := m.sleepProblem(buf[:n]); why != "" {
+			m.sleepIgnored(why)
 			continue
 		}
 		if mac, tag, ok := wol.Target(buf[:n]); ok && wol.Mine(mac) {
@@ -178,6 +186,29 @@ func (m *Manager) sleepRequest(b []byte) (mac net.HardwareAddr, nonce string, ok
 		return nil, "", false
 	}
 	return mac, nonce, true
+}
+
+// sleepProblem says why a sleep request wasn't accepted ("" when the packet
+// isn't one).
+func (m *Manager) sleepProblem(b []byte) string {
+	m.mu.Lock()
+	secret := m.wk.file.Secret
+	m.mu.Unlock()
+	return wol.SleepProblem(b, secret, time.Now())
+}
+
+// sleepIgnored tells the activity feed, at most once a minute, that a
+// /cmnd sleep request came in and was left alone, and why: otherwise a
+// request that goes nowhere looks like the app didn't hear it.
+func (m *Manager) sleepIgnored(why string) {
+	m.mu.Lock()
+	if time.Since(m.wk.sleepIgnoredAt) < time.Minute {
+		m.mu.Unlock()
+		return
+	}
+	m.wk.sleepIgnoredAt = time.Now()
+	m.mu.Unlock()
+	m.addActivity("hibernate", "", "A /cmnd sleep request came in but was ignored: "+why+".")
 }
 
 // sleepFromDiscord handles /cmnd sleep: the computer goes to rest, as with the
