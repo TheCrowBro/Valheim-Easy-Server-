@@ -2,6 +2,7 @@ package wol
 
 import (
 	"net"
+	"strings"
 	"testing"
 	"time"
 )
@@ -50,5 +51,26 @@ func TestLastGamePacket(t *testing.T) {
 	}
 	if validID(LastGame) {
 		t.Fatal("LastGame must never be a possible instance id")
+	}
+}
+
+func TestSleepProblem(t *testing.T) {
+	mac := net.HardwareAddr{1, 2, 3, 4, 5, 6}
+	now := time.Now()
+	good := SleepPacket(mac, "k", now, []byte("n"))
+	if p := SleepProblem(good, "k", now); p != "" {
+		t.Fatalf("problem with a good request: %s", p)
+	}
+	if p := SleepProblem(good, "other", now); !strings.Contains(p, "different key") {
+		t.Fatalf("wrong key: %q", p)
+	}
+	if p := SleepProblem(SleepPacket(mac, "k", now.Add(-time.Hour), []byte("n")), "k", now); !strings.Contains(p, "clocks") {
+		t.Fatalf("old request: %q", p)
+	}
+	if p := SleepProblem(good, "", now); p == "" {
+		t.Fatal("no key, no problem")
+	}
+	if p := SleepProblem([]byte("something else"), "k", now); p != "" {
+		t.Fatalf("not a sleep request: %q", p)
 	}
 }

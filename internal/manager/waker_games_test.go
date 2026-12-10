@@ -960,6 +960,10 @@ func TestSleepFromDiscord(t *testing.T) {
 	if rested() != 0 {
 		t.Fatal("went to sleep for a request that wasn't valid")
 	}
+	// The first of them says why it was left alone; the rest wait a minute.
+	if !hasText(m, "hibernate", "A /cmnd sleep request came in but was ignored: it was signed with a different key") {
+		t.Fatal("the activity feed doesn't say why the request was ignored")
+	}
 
 	p := wol.SleepPacket(mac, "hunter2", now, []byte("nonce3"))
 	m.hearWakeSignals(&scriptedConn{reads: []any{p, p, p}})

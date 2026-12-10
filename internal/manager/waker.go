@@ -107,7 +107,8 @@ type wakerState struct {
 	// sleepNonces are the /sleep requests answered lately (by nonce), so
 	// the waker's repeats of one request, or a recorded packet sent again
 	// within its time window, do nothing more.
-	sleepNonces map[string]time.Time
+	sleepIgnoredAt time.Time
+	sleepNonces    map[string]time.Time
 
 	kickMu sync.Mutex    // guards kick, so starsChanged works with or without m.mu
 	kick   chan struct{} // the commands changed: wakerLoop updates the waker a little later
