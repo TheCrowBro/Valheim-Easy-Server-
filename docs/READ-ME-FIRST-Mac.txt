@@ -66,6 +66,12 @@ ONCE, ON THIS MAC
 -----------------
 Each game's Home page lists what's left to set up. On a Mac:
   - If you turned on the macOS firewall, letting friends through it.
+  - After each app update, macOS asks again: "Do you want the
+    application to accept incoming network connections?" Click Allow
+    (through the KVM if you are away). Until you do, the Mac blocks
+    /cmnd sleep and the wake signals from Discord. If you clicked Deny,
+    go to System Settings > Network > Firewall > Options and set the app
+    to Allow incoming connections.
   - Router ports for friends outside your home. The app opens them by
     itself where the router allows it (UPnP, NAT-PMP or PCP) and says
     whether it worked. If not, the game's Home page shows the steps for
