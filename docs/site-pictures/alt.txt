@@ -1,0 +1,9 @@
+01-one-button.png: A game's Home page showing it online, with one Restart button, one Stop server button and the join code for friends.
+02-several-games.png: The Overview page with four games' cards, each showing whether it is online, who is playing and a Start or Stop button.
+03-friends-outside-home.png: The Router ports card, where the app has opened each running game's ports on the router so friends outside the home can join.
+04-stops-itself.png: A game's Settings page with "Stop the server when nobody is playing" switched on, saving the world first, and "Restart the server if it crashes" on.
+05-discord.png: The Discord page, where each game posts in its own channel or the main one, with a link for a test message.
+06-players-stats-backups.png: A game's Players page showing who is playing now, records such as who arrives first, and everyone who has played.
+07-sleep-and-wake.png: The Sleep and waking page: sleep when nobody plays, start the games again after waking, and the Wake-on-LAN address.
+08-valheim-extras.png: Valheim's Mods page, where each world is played with its own mods and players get instructions for installing them.
+09-looks-after-itself.png: App settings with the app updating itself, starting when the computer starts, and opening router ports by itself.
