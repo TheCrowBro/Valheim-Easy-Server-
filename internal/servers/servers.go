@@ -52,13 +52,16 @@ type File struct {
 // older ones (idle sleep, auto-update, the main Discord channel, the waker)
 // stay in settings.json, whose shape is frozen (invariant I3).
 type App struct {
-	Stars         []string                   `json:"stars"`
-	ActiveOpen    *bool                      `json:"activeOpen,omitempty"`   // nil = open
-	InactiveOpen  *bool                      `json:"inactiveOpen,omitempty"` // nil = closed
-	DisabledGames []string                   `json:"disabledGames,omitempty"`
-	RouterPorts   *bool                      `json:"routerPorts,omitempty"` // nil = on
-	CleanJokes    *bool                      `json:"cleanJokes,omitempty"`  // nil = off
-	Unknown       map[string]json.RawMessage `json:"-"`
+	Stars         []string `json:"stars"`
+	ActiveOpen    *bool    `json:"activeOpen,omitempty"`   // nil = open
+	InactiveOpen  *bool    `json:"inactiveOpen,omitempty"` // nil = closed
+	DisabledGames []string `json:"disabledGames,omitempty"`
+	RouterPorts   *bool    `json:"routerPorts,omitempty"` // nil = on
+	CleanJokes    *bool    `json:"cleanJokes,omitempty"`  // nil = off
+	// FirewallNotice is the app build whose Mac firewall notice was
+	// dismissed; nil = never (the notice comes back after each update).
+	FirewallNotice *int                       `json:"firewallNotice,omitempty"`
+	Unknown        map[string]json.RawMessage `json:"-"`
 }
 
 // Instance is one server of a game on this computer.
@@ -139,6 +142,12 @@ func (a App) InactiveListOpen() bool { return a.InactiveOpen != nil && *a.Inacti
 // CleanJokesOn says whether the daily post keeps its jokes family-friendly
 // (off unless turned on).
 func (a App) CleanJokesOn() bool { return a.CleanJokes != nil && *a.CleanJokes }
+
+// FirewallNoticeDismissed says whether the Mac firewall notice was
+// dismissed for this build of the app.
+func (a App) FirewallNoticeDismissed(build int) bool {
+	return a.FirewallNotice != nil && *a.FirewallNotice == build
+}
 
 // RouterPortsOn says whether the app opens router ports itself (on unless
 // the owner turned it off).

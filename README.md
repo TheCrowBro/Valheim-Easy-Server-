@@ -108,7 +108,7 @@ What's different on a Mac:
 - **Sleep** works as on Windows, and the Mac stays awake by itself while a game runs or friends play.
 - **Wake-on-LAN** is macOS's **Wake for network access**. **Turn on Wake for network access** in Settings sets it (macOS asks for your password). Waking it from [Discord](#starting-a-game-from-discord) works the same way as on Windows.
 - **The firewall** is off on a Mac unless you turned it on. If it's on, the app asks to let friends through it.
-- **After each update, click Allow.** The app isn't signed by Apple, so macOS treats an updated app as a new one and asks again: "Do you want the application to accept incoming network connections?" Click **Allow**. Until you do, the Mac blocks `/cmnd sleep` and the wake signals from Discord.
+- **After each update, click Allow.** The app isn't signed by Apple, so macOS treats an updated app as a new one and asks again: "Do you want the application to accept incoming network connections?" Click **Allow**. Until you do, the Mac blocks `/cmnd sleep` and the wake signals from Discord. The panel reminds you after the first start and after each update, until you click **Dismiss**.
 - **Everything is in** `~/Library/Application Support/ValheimEasyServer` (the servers, worlds, backups and logs), rather than next to the app. The folder keeps its old name on purpose.
 - **Valheim's mods** work as on Windows. BepInEx's loader for Macs is built for the newest macOS only, so the app brings its own copy of it, built for macOS 11 and later ([UnityDoorstop](https://github.com/NeighTools/UnityDoorstop), LGPL 2.1; its license is in the app).
 - **The app updates itself** like the Windows one, as long as it's been moved out of Downloads (for example into Applications).

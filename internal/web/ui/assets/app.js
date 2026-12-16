@@ -328,6 +328,13 @@ function banners() {
   if (st && st.safeMode) {
     out.push(h('div', { class: 'callout warn banner', role: 'alert' }, icon('alert'), h('div', { class: 'body' }, h('p', null, st.safeMode))));
   }
+  if (st && st.firewallNotice) {
+    // Only on a Mac, after the first run and each update, until dismissed.
+    out.push(h('div', { class: 'callout info banner', role: 'status' }, icon('alert'),
+      h('div', { class: 'body' },
+        h('p', null, 'Your Mac may ask whether Valheim Easy Server can accept incoming connections. Click Allow — otherwise friends can’t join and /cmnd sleep won’t work.'),
+        h('div', { class: 'actions' }, h('button', { class: 'btn btn-sm btn-ghost', 'data-action': 'dismiss-firewall' }, 'Dismiss')))));
+  }
   return out;
 }
 
@@ -505,6 +512,11 @@ A['dismiss-job'] = (d) => {
   app.dismissed.add(Number(d.id));
   try { sessionStorage.setItem('ves-dismissed', JSON.stringify([...app.dismissed])); } catch { /* only for this page */ }
   render();
+};
+A['dismiss-firewall'] = () => {
+  if (app.status) app.status.firewallNotice = false;
+  render();
+  run('/api/app/settings', { dismissFirewallNotice: true });
 };
 A['nav-toggle'] = () => {
   app.navOpen = !app.navOpen;

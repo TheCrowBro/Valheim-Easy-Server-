@@ -71,7 +71,8 @@ Each game's Home page lists what's left to set up. On a Mac:
     (through the KVM if you are away). Until you do, the Mac blocks
     /cmnd sleep and the wake signals from Discord. If you clicked Deny,
     go to System Settings > Network > Firewall > Options and set the app
-    to Allow incoming connections.
+    to Allow incoming connections. The control panel reminds you after
+    the first start and after each update, until you click Dismiss.
   - Router ports for friends outside your home. The app opens them by
     itself where the router allows it (UPnP, NAT-PMP or PCP) and says
     whether it worked. If not, the game's Home page shows the steps for

@@ -795,6 +795,7 @@
     "playing": 5,
     "router": null,
     "safeMode": "",
-    "cleanJokes": false
+    "cleanJokes": false,
+    "firewallNotice": false
   }
 }

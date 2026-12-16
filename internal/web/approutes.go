@@ -96,7 +96,7 @@ func (s *Server) saveSidebar(w http.ResponseWriter, r *http.Request) {
 
 // saveAppSettings saves the App settings page's parts that the request
 // has: {idleHibernate?, idleMinutes?, autoUpdate?, startAfterWake?,
-// routerPorts?}. What it leaves out stays as it is.
+// routerPorts?, cleanJokes?, dismissFirewallNotice?}. What it leaves out stays as it is.
 func (s *Server) saveAppSettings(w http.ResponseWriter, r *http.Request) {
 	var ch manager.AppSettingsChange
 	if err := readBody(r, &ch); err != nil {
