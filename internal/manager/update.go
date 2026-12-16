@@ -208,13 +208,21 @@ func (m *Manager) checkForUpdate(install, auto bool) error {
 	}
 
 	exe := m.opt.AppExe
-	next := exe + ".new"
-	err = m.opt.Updater.Download(ctx, rel, next)
-	if err == nil {
-		err = selfupdate.Swap(exe, next)
+	if rel.HasApp() && selfupdate.CanReplaceApp(exe) {
+		// A Mac app is replaced whole, so Apple's signature stays valid.
+		err = m.opt.Updater.DownloadApp(ctx, rel, exe)
+		if err == nil {
+			err = selfupdate.SwapApp(exe)
+		}
+	} else {
+		next := exe + ".new"
+		err = m.opt.Updater.Download(ctx, rel, next)
+		if err == nil {
+			err = selfupdate.Swap(exe, next)
+		}
 	}
 	if err != nil {
-		os.Remove(next)
+		selfupdate.CleanUp(exe)
 		m.mu.Lock()
 		m.app.updating, m.app.err = false, err.Error()
 		warn := m.app.warned != rel.Build

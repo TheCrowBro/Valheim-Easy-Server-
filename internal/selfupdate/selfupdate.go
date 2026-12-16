@@ -37,9 +37,10 @@ const (
 // for these names in every release, so they never change
 // (selfupdate_identity_test.go checks them).
 const (
-	windowsExe = "ValheimEasyServer.exe" // the Windows program
-	macExe     = "ValheimEasyServer-mac" // the program inside the Mac app
-	sumSuffix  = ".sha256"               // a program's checksum file is its name plus this
+	windowsExe = "ValheimEasyServer.exe"     // the Windows program
+	macExe     = "ValheimEasyServer-mac"     // the program inside the Mac app
+	macZip     = "ValheimEasyServer-mac.zip" // the whole Mac app (see macapp.go)
+	sumSuffix  = ".sha256"                   // a program's checksum file is its name plus this
 )
 
 // ExeName is the release file that copies of the app on this system update
@@ -58,6 +59,8 @@ type Release struct {
 	Published time.Time `json:"published"`
 	exeURL    string
 	sumURL    string
+	zipURL    string // the whole Mac app, and its checksum (newer releases)
+	zipSumURL string
 	files     string // where this release's files must be
 }
 
@@ -144,6 +147,10 @@ func (u *Updater) Latest(ctx context.Context) (rel Release, ok bool, err error) 
 				c.exeURL = a.URL
 			case ExeName + sumSuffix:
 				c.sumURL = a.URL
+			case macZip:
+				c.zipURL = a.URL
+			case macZip + sumSuffix:
+				c.zipSumURL = a.URL
 			}
 		}
 		if c.exeURL != "" && c.sumURL != "" && (!ok || n > rel.Build) {
@@ -156,12 +163,25 @@ func (u *Updater) Latest(ctx context.Context) (rel Release, ok bool, err error) 
 // Download fetches the release's program to path, checks it against the
 // published checksum, and removes it again if it doesn't match.
 func (u *Updater) Download(ctx context.Context, rel Release, path string) error {
-	for _, link := range []string{rel.exeURL, rel.sumURL} {
-		if !under(link, rel.files) {
-			return fmt.Errorf("unexpected download address %q", link)
+	if err := u.fetch(ctx, rel, rel.exeURL, rel.sumURL, path); err != nil {
+		return err
+	}
+	if !isProgram(path) {
+		os.Remove(path)
+		return errors.New("the download isn't a program for this computer")
+	}
+	return nil
+}
+
+// fetch downloads link to path and checks it against the checksum file at
+// sumLink; it removes the file again if it doesn't match.
+func (u *Updater) fetch(ctx context.Context, rel Release, link, sumLink, path string) error {
+	for _, l := range []string{link, sumLink} {
+		if !under(l, rel.files) {
+			return fmt.Errorf("unexpected download address %q", l)
 		}
 	}
-	res, err := u.get(ctx, rel.sumURL, "application/octet-stream")
+	res, err := u.get(ctx, sumLink, "application/octet-stream")
 	if err != nil {
 		return err
 	}
@@ -172,7 +192,7 @@ func (u *Updater) Download(ctx context.Context, rel Release, path string) error 
 		return errors.New("the release's checksum file isn't valid")
 	}
 
-	res, err = u.get(ctx, rel.exeURL, "application/octet-stream")
+	res, err = u.get(ctx, link, "application/octet-stream")
 	if err != nil {
 		return err
 	}
@@ -193,8 +213,6 @@ func (u *Updater) Download(ctx context.Context, rel Release, path string) error 
 		err = errors.New("the download is too big")
 	case hex.EncodeToString(h.Sum(nil)) != want:
 		err = errors.New("the download doesn't match the release's checksum")
-	case !isProgram(path):
-		err = errors.New("the download isn't a program for this computer")
 	}
 	if err != nil {
 		os.Remove(path)
@@ -228,10 +246,14 @@ func isProgram(path string) bool {
 // Swap puts the downloaded program in place of the running one. Windows
 // lets a running program be renamed, so it carries on as exe.old until it
 // exits. That copy stays until the next update, so the previous version
-// can be put back.
+// can be put back. (A Mac app updated with SwapApp keeps its previous app
+// instead; that one goes, so Restore puts back this update's program.)
 func Swap(exe, downloaded string) error {
 	old := exe + ".old"
 	os.Remove(old)
+	if app := AppBundle(exe); app != "" {
+		os.RemoveAll(appOld(app))
+	}
 	if err := retry(func() error { return os.Rename(exe, old) }); err != nil {
 		return err
 	}
@@ -254,14 +276,23 @@ func retry(fn func() error) error {
 	return err
 }
 
-// Restore puts the previous version back after an update that didn't start.
+// Restore puts the previous version back after an update that didn't start:
+// the previous Mac app, when the update replaced the whole app, or else the
+// previous program.
 func Restore(exe string) error {
+	if ok, err := restoreApp(exe); ok {
+		return err
+	}
 	return retry(func() error { return os.Rename(exe+".old", exe) })
 }
 
 // CleanUp removes a download that an update didn't finish.
 func CleanUp(exe string) {
 	os.Remove(exe + ".new")
+	if app := AppBundle(exe); app != "" {
+		os.RemoveAll(appNew(app))
+		os.Remove(appNew(app) + ".zip")
+	}
 }
 
 func firstLine(s string) string {

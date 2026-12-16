@@ -100,6 +100,7 @@ The same app runs on a Mac with macOS 12 Monterey or newer, Intel or Apple silic
 
 1. Download **ValheimEasyServer-mac.zip** from the [newest release](../../releases/latest) and open it. Drag **Valheim Easy Server** into **Applications**. (The app is called Easy Game Server now, but its file keeps the old name so Finder, Spotlight and Login Items, and copies that updated themselves, all agree on one app. The control panel says Easy Game Server.)
 2. Open it from there. macOS won't open it the first time, because it isn't signed by Apple. On macOS 12 Monterey to 14 Sonoma, right-click the app, choose **Open**, then **Open**. On macOS 15 Sequoia and newer, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+   (Running your own copy of this project? Once you add your Apple certificate as described in [Signing the Mac app with Apple](docs/mac-signing.md), each build is signed and notarized by Apple: macOS opens it straight away, and stops asking about network connections after each update.)
 3. The control panel opens in your browser. From there it's the same as on Windows: click **+ Add a game** and pick a game (Valheim's server is about 2 GB from Steam; no Steam account needed), then work through **Setup on this computer** on its Home page.
 
 What's different on a Mac:
