@@ -153,13 +153,19 @@ func (m *Manager) loadWaker() {
 		m.log.Printf("jetkvm.json: %v", err)
 		return
 	}
+	plain := f.Secret != ""
+	f.Secret = m.vault.Reveal(secretSleep, f.Secret)
 	m.wk.file = f
+	if plain && m.vault.Stored() {
+		m.saveWaker() // the secret moves to the store (secrets.go)
+	}
 }
 
 func (m *Manager) saveWaker() {
 	m.mu.Lock()
-	b, err := json.MarshalIndent(m.wk.file, "", "  ")
+	f := m.wk.file
 	m.mu.Unlock()
+	b, err := json.MarshalIndent(m.hideWaker(f), "", "  ")
 	if err == nil {
 		err = writeFileAtomic(m.dataFile("jetkvm.json"), b, 0o600)
 	}
@@ -181,10 +187,11 @@ func (m *Manager) jetkvmKey() (ssh.Signer, error) {
 	m.keyMu.Lock()
 	defer m.keyMu.Unlock()
 	path := m.dataFile("jetkvm-key.pem")
-	pemKey, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+	// It is kept in the secret store when there is one (secrets.go).
+	pemKey, err := m.loadJetKVMKey(path)
+	if err == nil && pemKey == nil {
 		if pemKey, err = jetkvm.NewKey(); err == nil {
-			err = writeFileAtomic(path, pemKey, 0o600)
+			err = m.saveJetKVMKey(path, pemKey)
 		}
 	}
 	if err != nil {

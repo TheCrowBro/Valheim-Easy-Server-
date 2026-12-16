@@ -371,3 +371,25 @@ func scanGames(dataDir, legacyID string, isGame func(id string) bool) (found []s
 	}
 	return found, true
 }
+
+// Rewrite changes one copy of the list (servers.json or its backup) in
+// place, without keeping a backup, when it reads OK and change says it
+// changed something. It is for taking secrets out of the copies (they
+// move to the computer's secret store), which changes nothing the list
+// means, so the backup needn't keep the version before.
+func Rewrite(path string, change func(*File) bool) error {
+	writeMu.Lock()
+	defer writeMu.Unlock()
+	cur := readCopy(path)
+	if cur.status != OK || !change(&cur.file) {
+		return nil
+	}
+	data, err := encode(cur.file)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(data, cur.raw) {
+		return nil
+	}
+	return write(path, data)
+}
