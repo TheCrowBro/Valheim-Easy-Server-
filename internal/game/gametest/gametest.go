@@ -44,6 +44,11 @@ type Options struct {
 	World    string // the world to make and run; "" means "Conformance"
 	NewWorld game.Values
 	Change   func(*game.Saved) // adjust the settings before the install (Saved starts from the schema's defaults)
+	// NewWorldSettles: Conformance's first stop, on the world it just made,
+	// waits until the world has been online this long. For a game whose
+	// own stop cuts its save short on a world made moments before
+	// (Necesse's FACTS.md); 0 for the rest.
+	NewWorldSettles time.Duration
 }
 
 // fakeSpeed runs the stand-in's own clocks (loading, autosaves) this much

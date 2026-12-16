@@ -60,7 +60,10 @@ func realServerChecks(t *testing.T, g game.Game) {
 	// second start on the same world, a takeover whose stop has no console
 	// and goes to Ctrl+C, and a backup that restores.
 	t.Run("conformance", func(t *testing.T) {
-		gametest.Conformance(t, g, gametest.Options{Real: true, World: "RealCheck"})
+		// Its stop on the world it just made waits as the subtest below
+		// does: gate run 49856563743 typed "stop" 3 s after the new
+		// world's save and the server stopped without finishing it.
+		gametest.Conformance(t, g, gametest.Options{Real: true, World: "RealCheck", NewWorldSettles: newWorldSettles})
 	})
 
 	// The parts particular to Necesse.
