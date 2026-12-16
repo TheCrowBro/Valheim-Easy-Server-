@@ -139,12 +139,12 @@ func main() {
 	}
 	// Like the real server: it logs in to Steam while it's still loading
 	// the world, and only opens for players once the world is loaded.
-	s.sleep(1 * time.Second)
+	s.loadStep()
 	s.log("Game server connected")
-	s.sleep(1 * time.Second)
+	s.loadStep()
 	s.log("ZNet.LoadWorld: " + s.world)
 	s.log("DungeonDB Start")
-	s.sleep(1 * time.Second)
+	s.loadStep()
 	opened := func(line string) {
 		if os.Getenv("FAKE_VALHEIM_OPEN") != "quiet" {
 			s.log(line)
@@ -207,6 +207,19 @@ func (s *server) raw(line string) {
 	} else {
 		os.Stdout.WriteString(line)
 	}
+}
+
+// loadStep is one of the three pauses while the world loads: a second at
+// normal speed, or FAKE_VALHEIM_LOAD (such as "200ms") when no speed is
+// set, so tests that don't care how loading looks don't wait for it.
+func (s *server) loadStep() {
+	if os.Getenv("FAKE_VALHEIM_SPEED") == "" {
+		if d, err := time.ParseDuration(os.Getenv("FAKE_VALHEIM_LOAD")); err == nil {
+			time.Sleep(d)
+			return
+		}
+	}
+	s.sleep(time.Second)
 }
 
 func (s *server) sleep(d time.Duration) {
