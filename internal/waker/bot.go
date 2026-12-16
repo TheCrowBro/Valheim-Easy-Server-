@@ -79,8 +79,18 @@ type Status struct {
 	Servers   int        `json:"servers"`            // Discord servers it's in
 	LastWake  *time.Time `json:"lastWake,omitempty"` // when it last woke the server computer
 	WokenBy   string     `json:"wokenBy,omitempty"`
-	Error     string     `json:"error,omitempty"`
-	Updated   time.Time  `json:"updated"`
+	// Key is a fingerprint of the secret it signs /cmnd sleep with
+	// (wol.SleepKeyID), so the app can tell whether it has the app's.
+	Key string `json:"key,omitempty"`
+	// LastSleep is when it last sent a /cmnd sleep request, and
+	// SleepAnswer what the server computer answered: "going" (it went to
+	// sleep), "busy" (someone was playing) or "none" (no answer: it was
+	// asleep already, or its firewall dropped the request); "" while it
+	// waits.
+	LastSleep   *time.Time `json:"lastSleep,omitempty"`
+	SleepAnswer string     `json:"sleepAnswer,omitempty"`
+	Error       string     `json:"error,omitempty"`
+	Updated     time.Time  `json:"updated"`
 }
 
 // commandName is what people type: /valheim. It is the one command of a
@@ -114,13 +124,15 @@ type Bot struct {
 	// send sends one wake packet: tag tells requests apart, and id names the
 	// game ("" for the legacy /valheim, whose packet names none, as always).
 	send func(mac net.HardwareAddr, tag []byte, id string, targets []string) error
-	// sendSleep sends one sleep request packet (wol.SleepPacket).
-	sendSleep func(p []byte, targets []string) error
+	// sleepConn opens the socket a /cmnd sleep request goes out from, and
+	// its answer comes back to (wol.SendSleep).
+	sleepConn func() (net.PacketConn, error)
 	query     func(context.Context, string) (Info, error)
 	// How often wake packets go out, for how long, and how long to wait for
 	// a game that answers queries (Valheim) to answer.
 	wakeEvery, wakeFor, waitFor time.Duration
 	sleepEvery                  time.Duration // between a /cmnd sleep request's repeats
+	sleepWait                   time.Duration // how long to wait for the server computer's answer
 
 	fileMu     sync.Mutex // saving the status file, one change at a time
 	mu         sync.Mutex
@@ -149,12 +161,13 @@ func New(cfg Config, logger *log.Logger) *Bot {
 		api:       apiURL,
 		gateway:   gatewayURL,
 		send:      sendWake,
-		sendSleep: wol.SendPacket,
+		sleepConn: func() (net.PacketConn, error) { return net.ListenPacket("udp4", ":0") },
 		query:     Query,
 		guilds:    map[string]bool{},
 		waking:    map[string]waking{},
 
 		sleepEvery: time.Second,
+		sleepWait:  time.Minute,
 		wakeEvery:  10 * time.Second,
 		wakeFor:    3 * time.Minute,
 		waitFor:    10 * time.Minute,
@@ -466,7 +479,7 @@ func (b *Bot) interaction(ctx context.Context, raw json.RawMessage) {
 	}
 	name := cmd.title()
 	if cmd.kind == kindSleep {
-		b.sleep(ctx, in.ID, in.Token, who)
+		b.sleep(ctx, in.ID, in.Token, in.ApplicationID, who)
 		return
 	}
 
@@ -622,7 +635,10 @@ func (b *Bot) wake(ctx context.Context, cmd slash, appID, token, name, who strin
 // carries no Wake-on-LAN magic, so a computer that is asleep already stays
 // asleep, and it is signed, so only this bot can ask. UDP can lose packets,
 // so it goes out a few times with one nonce, which the app answers once.
-func (b *Bot) sleep(ctx context.Context, id, token, who string) {
+// The app (from this version on) sends a signed answer back, and the reply
+// in Discord then says how it went; with none within sleepWait it says
+// there was no answer, and what may be wrong.
+func (b *Bot) sleep(ctx context.Context, id, token, appID, who string) {
 	b.mu.Lock()
 	cur := b.sleepAsked
 	busy := !cur.since.IsZero() && time.Since(cur.since) < 2*time.Minute
@@ -643,6 +659,14 @@ func (b *Bot) sleep(ctx context.Context, id, token, who string) {
 	cryptorand.Read(nonce)
 	b.log.Printf("asking the server computer to sleep for %s, who asked for /%s", who, appCommand+" "+sleepSub)
 	b.reply(ctx, id, token, noSleepAsk) // first: Discord wants an answer within 3 seconds
+	start := time.Now()
+	b.setStatus(func(s *Status) { s.LastSleep, s.SleepAnswer = &start, "" })
+	conn, err := b.sleepConn()
+	if err != nil {
+		b.log.Printf("can't send the sleep request: %v", err)
+		return
+	}
+	defer conn.Close()
 	for i := range 3 {
 		if i > 0 {
 			select {
@@ -651,10 +675,46 @@ func (b *Bot) sleep(ctx context.Context, id, token, who string) {
 				return
 			}
 		}
-		if err := b.sendSleep(wol.SleepPacket(mac, b.Config.Secret, time.Now(), nonce), targets); err != nil {
+		if err := wol.SendSleep(conn, wol.SleepPacket(mac, b.Config.Secret, time.Now(), nonce), targets); err != nil {
 			b.log.Print(err)
 		}
 	}
+	// The answer may have come during the repeats: the socket kept it.
+	answer := byte(0)
+	buf := make([]byte, 512)
+	deadline := start.Add(b.sleepWait)
+	for answer == 0 && ctx.Err() == nil && time.Now().Before(deadline) {
+		next := time.Now().Add(time.Second)
+		if next.After(deadline) {
+			next = deadline
+		}
+		conn.SetReadDeadline(next)
+		n, _, err := conn.ReadFrom(buf)
+		if err != nil {
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				continue
+			}
+			b.log.Printf("waiting for the sleep request's answer: %v", err)
+			break
+		}
+		if a, ok := wol.ParseSleepAnswer(buf[:n], b.Config.Secret, nonce); ok {
+			answer = a
+		}
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	word, text := "none", noSleepAnswer
+	switch answer {
+	case wol.SleepGoing:
+		word, text = "going", sleepGoingText
+	case wol.SleepBusy:
+		word, text = "busy", sleepBusyText
+	}
+	b.log.Printf("the sleep request's answer: %s", word)
+	b.setStatus(func(s *Status) { s.SleepAnswer = word })
+	b.edit(ctx, appID, token, text)
 }
 
 // noMentions keeps replies from pinging anyone.
@@ -700,6 +760,7 @@ func (b *Bot) setStatus(change func(*Status)) {
 	b.mu.Lock()
 	change(&b.status)
 	b.status.Version, b.status.Updated = b.Version, time.Now().UTC()
+	b.status.Key = wol.SleepKeyID(b.Config.Secret)
 	data, err := json.Marshal(b.status)
 	b.mu.Unlock()
 	if err != nil || b.StatusFile == "" {

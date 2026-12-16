@@ -74,3 +74,57 @@ func TestSleepProblem(t *testing.T) {
 		t.Fatalf("not a sleep request: %q", p)
 	}
 }
+
+// The app's answer to a sleep request is signed and names the request, so
+// nothing else can answer for it, and it is neither a request nor a magic
+// packet.
+func TestSleepAnswer(t *testing.T) {
+	a := SleepAnswer("s3cret", "abcdef", SleepGoing)
+	if got, ok := ParseSleepAnswer(a, "s3cret", []byte("abcdef")); !ok || got != SleepGoing {
+		t.Fatalf("ParseSleepAnswer = %d %v", got, ok)
+	}
+	if _, ok := ParseSleepAnswer(a, "other", []byte("abcdef")); ok {
+		t.Error("an answer signed with another secret was believed")
+	}
+	if _, ok := ParseSleepAnswer(a, "s3cret", []byte("zzzzzz")); ok {
+		t.Error("an answer to another request was believed")
+	}
+	if _, ok := ParseSleepAnswer(a, "", []byte("abcdef")); ok {
+		t.Error("an answer was believed with no secret")
+	}
+	if _, _, ok := Target(a); ok {
+		t.Error("an answer looks like a magic packet")
+	}
+	if SleepProblem(a, "s3cret", time.Now()) != "" {
+		t.Error("an answer looks like a sleep request")
+	}
+	if SleepKeyID("") != "" || SleepKeyID("a") == SleepKeyID("b") || len(SleepKeyID("a")) != 8 {
+		t.Error("SleepKeyID")
+	}
+}
+
+// SendSleep sends from the given socket, so an answer comes back to it.
+func TestSendSleepFromOneSocket(t *testing.T) {
+	app, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	kvm, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer kvm.Close()
+	if err := SendSleep(kvm, []byte("hello"), []string{"bad address", app.LocalAddr().String()}); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 100)
+	app.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, from, err := app.ReadFrom(buf)
+	if err != nil || from.String() != kvm.LocalAddr().String() {
+		t.Fatalf("from %v: %v", from, err)
+	}
+	if err := SendSleep(kvm, []byte("hello"), []string{"bad address"}); err == nil {
+		t.Fatal("no error when nothing was sent")
+	}
+}
