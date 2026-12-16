@@ -451,7 +451,7 @@ func gamesIdle(st manager.Status) bool {
 // progress, such as a restart or a backup, is waited for first: closing
 // straight away would leave a server running with nothing watching it, or
 // let a restart start it again as the app closes. Jobs that are only
-// getting a game ready to start are cancelled. It returns an error when a
+// getting a game ready to start are canceled. It returns an error when a
 // game is still running after five minutes, or the app is updating and
 // nothing can be stopped.
 func stopAndWait(m serverStopper, logger *log.Logger) error {

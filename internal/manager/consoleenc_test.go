@@ -14,7 +14,7 @@ import (
 // line the app types, the save line and the "console" stop steps alike, as
 // UTF-16LE: as UTF-8 bytes it would never read them. Every other game keeps
 // getting UTF-8.
-func TestTypeLineHonoursConsoleEncoding(t *testing.T) {
+func TestTypeLineHonorsConsoleEncoding(t *testing.T) {
 	for _, c := range []struct {
 		enc  string
 		want []byte

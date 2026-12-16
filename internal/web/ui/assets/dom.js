@@ -9,7 +9,7 @@ export function h(tag, props, ...kids) {
       if (v == null || v === false) continue;
       if (k === 'class') el.className = v;
       else if (k === 'style' && typeof v === 'object') {
-        // Custom properties (a game's colour, '--g') need setProperty.
+        // Custom properties (a game's color, '--g') need setProperty.
         for (const [sk, sv] of Object.entries(v)) {
           if (sv == null) continue;
           if (sk.startsWith('--')) el.style.setProperty(sk, sv);

@@ -235,10 +235,10 @@ func TestQueryTimeouts(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start = time.Now()
 	if _, err := Query(ctx, addr); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Query cancelled = %v; want Canceled", err)
+		t.Fatalf("Query canceled = %v; want Canceled", err)
 	}
 	if d := time.Since(start); d > slack {
-		t.Errorf("Query took %v to notice it was cancelled", d)
+		t.Errorf("Query took %v to notice it was canceled", d)
 	}
 	if _, err := Query(ctx, addr); !errors.Is(err, context.Canceled) {
 		t.Fatalf("Query with an ended ctx = %v; want Canceled", err)

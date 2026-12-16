@@ -515,7 +515,7 @@ var funnyLines = []string{
 	"%s spent the whole session pretending to be hungover, and was not pretending.",
 	"%s got friend-zoned by a villager.",
 	"%s shouted a word while falling off a cliff that made the cliff blush.",
-	"%s called a monster \"a right bastard\" and then apologised to it.",
+	"%s called a monster \"a right bastard\" and then apologized to it.",
 	"%s gave a motivational speech that was mostly swearing.",
 	"%s waved their huge sword about and refused to hear any jokes about it.",
 	"%s has been very quiet since somebody read out their search history.",

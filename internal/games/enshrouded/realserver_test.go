@@ -94,7 +94,7 @@ func realFacts(t *testing.T, g game.Game) {
 	programFacts(t, srv.Program())
 	logText := readShared(t, rec.LogPath)
 	if !strings.Contains(logText, "'HostOnline' (up)") {
-		t.Errorf("the server's log doesn't say HostOnline: the online event came from the query port, so the app can't read or recognise its log")
+		t.Errorf("the server's log doesn't say HostOnline: the online event came from the query port, so the app can't read or recognize its log")
 	}
 	if f, err := os.Open(rec.LogPath); err != nil {
 		t.Logf("FACTS: the server's log can't be opened without sharing flags while it runs: %v", err)

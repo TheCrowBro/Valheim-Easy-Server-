@@ -90,12 +90,12 @@ func needsText(i Info, exact, goos string) string {
 	return i.NeedsText[goos]
 }
 
-// ---- a licence to accept ----
+// ---- a license to accept ----
 
 // Licensed is a game whose server may only run once the owner has accepted
-// a licence (Minecraft's EULA, spec 5.2). It is asked of the Game, not the
+// a license (Minecraft's EULA, spec 5.2). It is asked of the Game, not the
 // Server, because Add a game shows the box before there is an instance.
-// EULA is the licence's link. The manager writes the time the owner ticked
+// EULA is the license's link. The manager writes the time the owner ticked
 // the box into Saved.State[StateEULA]; the adapter only reads it, and its
 // Plan refuses to start without it.
 type Licensed interface {
@@ -105,7 +105,7 @@ type Licensed interface {
 // Saved.State keys that the manager, not the adapter, writes. The adapter
 // only reads them. Every other State key is the adapter's own.
 const (
-	// StateEULA is when the owner accepted the game's licence (RFC 3339),
+	// StateEULA is when the owner accepted the game's license (RFC 3339),
 	// written by Add a game, or by the game's Settings tab for an instance
 	// that lost it (a list of games rebuilt from its folders, spec 3.4).
 	StateEULA = "eula"

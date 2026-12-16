@@ -260,7 +260,7 @@ func (m *Manager) installGame(inst *instance, repair bool) error {
 		}
 		err := inst.srv.Installer().Install(ctx, repair, func(p game.Progress) { j.step(p.Step, p.Percent) })
 		if ctx.Err() != nil {
-			return errCancelled
+			return errCanceled
 		}
 		if err != nil {
 			return err
@@ -336,7 +336,7 @@ func (m *Manager) doStart(ctx context.Context, j *jobCtl, inst *instance, world 
 	}
 	plan, err := inst.srv.Plan(ctx, req)
 	if ctx.Err() != nil {
-		return errCancelled
+		return errCanceled
 	}
 	if err != nil {
 		return actionOf(err)

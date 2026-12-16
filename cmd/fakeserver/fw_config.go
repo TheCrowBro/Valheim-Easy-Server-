@@ -14,7 +14,7 @@ const configName = "fakeserver.json"
 
 // Config is one copy's fakeserver.json. Every field may be left out.
 type Config struct {
-	// Game names the personality; empty means "recognise it from the
+	// Game names the personality; empty means "recognize it from the
 	// command line".
 	Game string `json:"game,omitempty"`
 	// Script is what players do, in seconds after the server is ready:

@@ -11,7 +11,7 @@
 //
 // It also runs on Linux, which isn't a system the app is offered on, for a
 // developer: there the server needs a display, so the check starts Xvfb
-// when DISPLAY isn't set, and SteamCMD's coloured output there isn't
+// when DISPLAY isn't set, and SteamCMD's colored output there isn't
 // understood by internal/steamcmd yet (stream-notes, G-necesse), so
 // EGS_CK_INSTALLED may name a folder where the Linux server is installed
 // already, which the check then uses instead of downloading it.

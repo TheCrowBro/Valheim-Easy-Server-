@@ -114,7 +114,7 @@ func (s *server) installRelease(ctx context.Context, rel release, repair, withJa
 		progress(game.Progress{Step: "Checking that Java starts…", Percent: -1})
 		if err := checkJava(ctx, java); err != nil {
 			if ctx.Err() != nil {
-				return ctx.Err() // cancelled, which says nothing about this Java
+				return ctx.Err() // canceled, which says nothing about this Java
 			}
 			s.removeJava()
 			if runtime.GOOS == "darwin" {

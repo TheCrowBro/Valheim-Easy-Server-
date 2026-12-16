@@ -692,7 +692,7 @@ jobs:
         shell: bash
         run: df -h
       # Where the test keeps the servers it installs and runs: gametest
-      # honours EGS_TEST_DATA (internal/game/gametest/data.go), removing a
+      # honors EGS_TEST_DATA (internal/game/gametest/data.go), removing a
       # test's folder there when the test passes and keeping it when it
       # fails, so the step after the test can save the servers' logs.
       # Without it a test's data lived in its own temporary folder, which

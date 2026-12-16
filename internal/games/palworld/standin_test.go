@@ -37,7 +37,7 @@ func TestStandInShutdownNeedsWaittime(t *testing.T) {
 }
 
 // Ctrl+C ends the stand-in without saving (until the real server's
-// behaviour is confirmed, FACTS.md): the stop chain's REST step is what
+// behavior is confirmed, FACTS.md): the stop chain's REST step is what
 // saves.
 func TestStandInCtrlCDoesNotSave(t *testing.T) {
 	s := gametest.Start(t, Game{}, gametest.Options{})

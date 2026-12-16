@@ -189,7 +189,7 @@ func TestUpgradeFromOlderRelease(t *testing.T) {
 		// sent Ctrl+C (the app is no longer attached to its console), so
 		// the older release too stops it only with Force stop; the real
 		// run showed its plain Stop waiting the full two minutes. That is
-		// the older release's own behaviour for any restart, nothing this
+		// the older release's own behavior for any restart, nothing this
 		// commit changed, so the test uses Force stop there.
 		t.Logf("FACTS: on Windows the older release stops a taken-over Valheim with Force stop")
 		h.post("/api/server/force-stop", nil)

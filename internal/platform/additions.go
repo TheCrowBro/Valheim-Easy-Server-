@@ -1,7 +1,7 @@
 package platform
 
 // Platform additions for hosting several games (spec 2.12). These are new
-// functions only: every existing function keeps its behaviour.
+// functions only: every existing function keeps its behavior.
 //
 // This file holds the types the other streams build against and the parts
 // that are the same on every system. Each function lives in files named

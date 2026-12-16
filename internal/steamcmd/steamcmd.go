@@ -118,7 +118,7 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 	unlock, err := lockSteam(ctx, s.name(), !skipsIfBusy(ctx), progress)
 	if err != nil {
 		if ctx.Err() != nil {
-			return errors.New("cancelled")
+			return errors.New("canceled")
 		}
 		return err
 	}
@@ -130,7 +130,7 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 	if fresh {
 		s.warmUp(ctx, progress)
 		if ctx.Err() != nil {
-			return errors.New("cancelled")
+			return errors.New("canceled")
 		}
 	}
 	if err := os.MkdirAll(s.InstallDir, 0o755); err != nil {
@@ -176,7 +176,7 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 		}
 	}
 	if ctx.Err() != nil {
-		return errors.New("cancelled")
+		return errors.New("canceled")
 	}
 	return lastErr
 }
@@ -384,7 +384,7 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 	if err := platform.StartCmd(cmd); err != nil {
 		return fmt.Errorf("couldn't start SteamCMD: %v", err)
 	}
-	// Stop reading once cancelled, even if something SteamCMD started
+	// Stop reading once canceled, even if something SteamCMD started
 	// outside its process group still holds the output open.
 	stopClosing := context.AfterFunc(ctx, func() { stdout.Close() })
 	defer stopClosing()
@@ -446,12 +446,12 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 	return errors.New("SteamCMD finished without confirming the install. Last message: " + lastLine)
 }
 
-// ansiSeq matches the colour and cursor sequences the Linux SteamCMD wraps
+// ansiSeq matches the color and cursor sequences the Linux SteamCMD wraps
 // around its lines (it starts "Success!" with ESC[0m), which would
 // otherwise hide the word from every pattern anchored at the line start.
 var ansiSeq = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
 
-// cleanLine strips colour codes and spaces from one output line. Lines
+// cleanLine strips color codes and spaces from one output line. Lines
 // holding macOS's "Missing String for EOSType" noise come back empty: it is
 // printed over and over and means nothing to the owner.
 func cleanLine(raw string) string {

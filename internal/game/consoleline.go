@@ -8,7 +8,7 @@ import (
 // ConsoleUTF16LE is Plan.ConsoleEncoding for a game that reads its console
 // as UTF-16, little-endian. Terraria's Windows server does: it sets
 // Console.InputEncoding to Encoding.Unicode, so a line typed as UTF-8 reaches
-// it as meaningless characters and no command is ever recognised.
+// it as meaningless characters and no command is ever recognized.
 const ConsoleUTF16LE = "utf-16le"
 
 // ConsoleLine is the bytes to write to a console for line, including the line

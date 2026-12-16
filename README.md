@@ -24,7 +24,7 @@ Run game servers for your friends on a spare Windows PC or Mac, such as an old M
 | Satisfactory | yes | **Needs Windows** |
 | Windrose | yes | **Needs Windows** |
 
-Valheim is the one that has been running for a long time. The other games are new and marked **Preview** in the app: they should work but are still being tested with real servers, so tell the owner if anything looks wrong. A game that can't run on this computer is still listed under **Add a game**, greyed out, with **Needs Windows**.
+Valheim is the one that has been running for a long time. The other games are new and marked **Preview** in the app: they should work but are still being tested with real servers, so tell the owner if anything looks wrong. A game that can't run on this computer is still listed under **Add a game**, grayed out, with **Needs Windows**.
 
 Each game runs its own dedicated server program, which the app downloads and sets up for you. Minecraft is the plain Java server from Mojang, with no mods yet.
 
@@ -96,7 +96,7 @@ Each game's **How friends join** card, on its Home page, says exactly what its f
 
 ## The Mac version
 
-The same app runs on a Mac with macOS 12 Monterey or newer, Intel or Apple silicon, so a 2013 Mac Pro (the "trash can") runs it on its last macOS, Monterey. The control panel is the same one, in your web browser. A Mac can host **Valheim, Minecraft: Java Edition, Terraria and Necesse**. The other games' servers only exist for Windows, so under **+ Add a game** they are greyed out with **Needs Windows**. (Minecraft shows that too on a Mac whose macOS can't run the Java the newest Minecraft needs.) Valheim runs its own Mac server, which Steam provides alongside the Windows and Linux ones, so crossplay join codes work too.
+The same app runs on a Mac with macOS 12 Monterey or newer, Intel or Apple silicon, so a 2013 Mac Pro (the "trash can") runs it on its last macOS, Monterey. The control panel is the same one, in your web browser. A Mac can host **Valheim, Minecraft: Java Edition, Terraria and Necesse**. The other games' servers only exist for Windows, so under **+ Add a game** they are grayed out with **Needs Windows**. (Minecraft shows that too on a Mac whose macOS can't run the Java the newest Minecraft needs.) Valheim runs its own Mac server, which Steam provides alongside the Windows and Linux ones, so crossplay join codes work too.
 
 1. Download **ValheimEasyServer-mac.zip** from the [newest release](../../releases/latest) and open it. Drag **Valheim Easy Server** into **Applications**. (The app is called Easy Game Server now, but its file keeps the old name so Finder, Spotlight and Login Items, and copies that updated themselves, all agree on one app. The control panel says Easy Game Server.)
 2. Open it from there. macOS won't open it the first time, because it isn't signed by Apple. On macOS 12 Monterey to 14 Sonoma, right-click the app, choose **Open**, then **Open**. On macOS 15 Sequoia and newer, click **Done**, then go to **System Settings → Privacy & Security** and click **Open Anyway**.

@@ -74,7 +74,7 @@ func background(t *testing.T, s *SteamCMD, ctx context.Context, progress func(Pr
 		select {
 		case <-finished:
 		case <-time.After(30 * time.Second):
-			t.Error("an install didn't stop when cancelled")
+			t.Error("an install didn't stop when canceled")
 		}
 	})
 	return cancel, ch
@@ -231,9 +231,9 @@ func TestStartUpdateSkipsWhileAnotherInstalls(t *testing.T) {
 		t.Fatalf("a second SteamCMD ran while the first one was downloading")
 	}
 
-	// When the big install ends (here: cancelled), the waiting one runs.
+	// When the big install ends (here: canceled), the waiting one runs.
 	cancelBig()
-	if err := result(t, bigDone, 20*time.Second); err == nil || err.Error() != "cancelled" {
+	if err := result(t, bigDone, 20*time.Second); err == nil || err.Error() != "canceled" {
 		t.Errorf("the big install = %v", err)
 	}
 	if err := result(t, valheimDone, 20*time.Second); err != nil {
@@ -250,7 +250,7 @@ func TestStartUpdateSkipsWhileAnotherInstalls(t *testing.T) {
 	}
 }
 
-// Cancelling an install that is waiting for its turn ends it at once.
+// Canceling an install that is waiting for its turn ends it at once.
 func TestWaitingInstallCancels(t *testing.T) {
 	dir := t.TempDir()
 	steamDir := filepath.Join(dir, "steamcmd")
@@ -264,7 +264,7 @@ func TestWaitingInstallCancels(t *testing.T) {
 	cancel, done := background(t, second, context.Background(), shown.add)
 	waitFor(t, "the waiting text", func() bool { return shown.has("Waiting for the Project Zomboid download to finish…") })
 	cancel()
-	if err := result(t, done, 5*time.Second); err == nil || err.Error() != "cancelled" {
+	if err := result(t, done, 5*time.Second); err == nil || err.Error() != "canceled" {
 		t.Errorf("Install = %v", err)
 	}
 }

@@ -37,7 +37,7 @@ import (
 //     else gets 401): GET info, players, metrics; POST save, shutdown (which
 //     needs {"waittime": N}, then saves and exits N seconds later), announce,
 //     stop (exits at once without saving).
-//   - Ctrl+C ends it without saving: the real server's behaviour on Ctrl+C
+//   - Ctrl+C ends it without saving: the real server's behavior on Ctrl+C
 //     is still to be confirmed, and assuming no save is the safe side.
 //   - It prints the real server's lines: the Steam library's start-up
 //     chatter, "Game version is …", "REST API started on port …",

@@ -25,7 +25,7 @@ var (
 	procK32GetProcessMemoryInfo  = kernel32.NewProc("K32GetProcessMemoryInfo")
 )
 
-// consoleMu serialises attaching to another process's console and creating
+// consoleMu serializes attaching to another process's console and creating
 // processes, because console attachment is process-wide state.
 var consoleMu sync.Mutex
 

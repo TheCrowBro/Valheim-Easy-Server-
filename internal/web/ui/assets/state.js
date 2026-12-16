@@ -14,7 +14,7 @@ export const isRunning = (g) => !!g && RUNNING.has(g.state);
 // busyJob is the game's job while it is under way.
 export const busyJob = (g) => (g && g.job && !g.job.finished ? g.job : null);
 
-// gameState is the word and the dot colour for a game's state.
+// gameState is the word and the dot color for a game's state.
 export function gameState(g) {
   if (!g) return { label: 'Connecting…', dot: '' };
   const job = busyJob(g);
@@ -48,7 +48,7 @@ export function startProblem(g) {
   return '';
 }
 
-// tile is a game's letter tile in its colour (the panel uses no logos).
+// tile is a game's letter tile in its color (the panel uses no logos).
 export function tile(g, size) {
   return h('span', { class: `gm${size ? ' ' + size : ''}`, style: { '--g': g.color || 'var(--muted)' }, 'aria-hidden': 'true' }, g.letter || '?');
 }

@@ -4,7 +4,7 @@
 //   events: a full server, a world that wouldn't load or save, the port
 //   taken, no Steam, and a settings file the server couldn't read.
 //
-// Its join steps (the server list, or Steam's favourites, because the game
+// Its join steps (the server list, or Steam's favorites, because the game
 // has no box for an address) come from the app and are drawn by the shell.
 // Enshrouded has no world import, so Worlds keeps the shell's defaults.
 

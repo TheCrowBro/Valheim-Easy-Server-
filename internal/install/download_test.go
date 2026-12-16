@@ -186,7 +186,7 @@ func TestDownloadCancel(t *testing.T) {
 			t.Errorf("Download = %v, want a cancel", err)
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("a cancelled download carried on")
+		t.Fatal("a canceled download carried on")
 	}
 	onlyDest(t, dir)
 }

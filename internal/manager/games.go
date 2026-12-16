@@ -255,7 +255,7 @@ func (m *Manager) InstallGame(id string, repair bool) error {
 	return m.installGame(inst, repair)
 }
 
-// CancelGameJob cancels the instance's job, if it can be cancelled.
+// CancelGameJob cancels the instance's job, if it can be canceled.
 func (m *Manager) CancelGameJob(id string) error {
 	inst, err := m.instanceByID(id)
 	if err != nil {
@@ -267,7 +267,7 @@ func (m *Manager) CancelGameJob(id string) error {
 		return nil
 	}
 	if !inst.job.Cancellable {
-		return errors.New("This can't be cancelled at this point.")
+		return errors.New("This can't be canceled at this point.")
 	}
 	inst.jobCancel()
 	return nil
@@ -543,7 +543,7 @@ type GameSettingsChange struct {
 	StartWithApp    *bool              `json:"startWithApp,omitempty"`
 	Disabled        *bool              `json:"disabled,omitempty"` // turning a running game off stops it first
 	Discord         *GameDiscordChange `json:"discord,omitempty"`  // discord.go (D)
-	// EULA ticks the game's licence box (game.Licensed) for an instance that
+	// EULA ticks the game's license box (game.Licensed) for an instance that
 	// lost it, such as one rebuilt from its folders (3.4).
 	EULA *bool `json:"eula,omitempty"`
 }

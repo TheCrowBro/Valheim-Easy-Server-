@@ -185,10 +185,10 @@ func TestStopAndWait(t *testing.T) {
 		t.Fatalf("already stopped: %v, stopped %d times", err, f.stops)
 	}
 
-	// Getting ready to start a game is cancelled.
+	// Getting ready to start a game is canceled.
 	f = &fakeStopper{state: manager.StateStopped, job: &manager.Job{Kind: "start", Cancellable: true}}
 	if err := stopAndWait(f, logger); err != nil || f.cancels != 1 || f.stops != 0 {
-		t.Fatalf("while getting ready to start: %v, cancelled %d, stopped %d times", err, f.cancels, f.stops)
+		t.Fatalf("while getting ready to start: %v, canceled %d, stopped %d times", err, f.cancels, f.stops)
 	}
 
 	// While the app updates, nothing can stop it: that's said, not waited

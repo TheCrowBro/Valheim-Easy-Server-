@@ -498,10 +498,10 @@ func TestDialTimeouts(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start = time.Now()
 	if _, err := Dial(ctx, addr, "pw"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Dial cancelled = %v; want Canceled", err)
+		t.Fatalf("Dial canceled = %v; want Canceled", err)
 	}
 	if d := time.Since(start); d > slack {
-		t.Errorf("Dial took %v to notice it was cancelled", d)
+		t.Errorf("Dial took %v to notice it was canceled", d)
 	}
 
 	if _, err := Dial(ctx, addr, "pw"); !errors.Is(err, context.Canceled) {
@@ -544,10 +544,10 @@ func TestExecTimeouts(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start = time.Now()
 	if _, err := c.Exec(ctx, "fast"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Exec cancelled = %v; want Canceled", err)
+		t.Fatalf("Exec canceled = %v; want Canceled", err)
 	}
 	if d := time.Since(start); d > slack {
-		t.Errorf("Exec took %v to notice it was cancelled", d)
+		t.Errorf("Exec took %v to notice it was canceled", d)
 	}
 
 	ctx, cancel = context.WithTimeout(t.Context(), 200*time.Millisecond)

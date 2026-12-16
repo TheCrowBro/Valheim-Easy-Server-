@@ -26,7 +26,7 @@ import (
 // ("-jar server.jar --nogui --universe …") nor Project Zomboid (a main
 // class, no -jar) uses.
 //
-// Like the real server it writes coloured, time-stamped lines on standard
+// Like the real server it writes colored, time-stamped lines on standard
 // output; keeps each world as <datadir>/saves/worlds/<name>.zip (an empty
 // zip until the first save); listens on the UDP game port; saves on
 // "save", and saves and exits on "stop", "exit" or "quit"; autosaves once a
@@ -75,16 +75,16 @@ type necesse struct {
 	accounts  map[string]int64
 }
 
-// Colour codes the real server starts each line with.
+// Color codes the real server starts each line with.
 const (
-	necColour = "\x1b[39m"
-	necDebug  = "\x1b[34m"
-	necError  = "\x1b[31m"
+	necColor = "\x1b[39m"
+	necDebug = "\x1b[34m"
+	necError = "\x1b[31m"
 )
 
 func (n *necesse) stamp() string { return "[" + time.Now().Format("2006-01-02 15:04:05") + "] " }
 
-func (n *necesse) log(msg string)   { n.s.Log(necColour + n.stamp() + msg) }
+func (n *necesse) log(msg string)   { n.s.Log(necColor + n.stamp() + msg) }
 func (n *necesse) debug(msg string) { n.s.Log(necDebug + n.stamp() + "(DEBUG) " + msg) }
 func (n *necesse) err(msg string)   { n.s.Log(necError + n.stamp() + "(ERR) " + msg) }
 
@@ -179,8 +179,8 @@ func runNecesse(s *Server) {
 	s.OnStop(func() { s.Exit(130) })
 	s.OnStep(n.step)
 	s.Every(time.Minute, n.autosave)
-	// Coloured and time-stamped like every other line, as the real one is.
-	s.Ready(necColour + n.stamp() + "Type help for list of commands.")
+	// Colored and time-stamped like every other line, as the real one is.
+	s.Ready(necColor + n.stamp() + "Type help for list of commands.")
 }
 
 // readNecWorld reads how often a world was saved; false when there is no

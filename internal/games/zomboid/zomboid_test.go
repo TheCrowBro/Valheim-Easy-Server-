@@ -39,7 +39,7 @@ func TestRegistered(t *testing.T) {
 	}
 	in := g.Info()
 	if in.Command != "zomboid" || in.Stage != game.Preview || in.Legacy || in.Letter != "PZ" || in.Color != "#b03a2e" {
-		t.Errorf("Info: command %q, stage %q, legacy %v, letter %q, colour %q", in.Command, in.Stage, in.Legacy, in.Letter, in.Color)
+		t.Errorf("Info: command %q, stage %q, legacy %v, letter %q, color %q", in.Command, in.Stage, in.Legacy, in.Letter, in.Color)
 	}
 	if in.OS["windows"] != game.Runs || in.OS["darwin"] == game.Runs || in.OS["darwin/amd64"] == game.Runs || in.NeedsText["darwin"] != "Needs Windows" {
 		t.Errorf("Info.OS = %v, NeedsText = %v: Windows only, \"Needs Windows\" on a Mac", in.OS, in.NeedsText)

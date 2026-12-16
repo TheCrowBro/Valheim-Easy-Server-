@@ -359,7 +359,7 @@ func TestExitHintsGolden(t *testing.T) {
 		return out
 	}
 	cases := []hintGolden{
-		{Name: "nothing recognised", Lines: []string{"Valheim version: l-0.219.16 (network version 34)", "Crash!!! NullReferenceException"}},
+		{Name: "nothing recognized", Lines: []string{"Valheim version: l-0.219.16 (network version 34)", "Crash!!! NullReferenceException"}},
 		{Name: "the password", Lines: []string{"Error bad password, the password can't be part of the server name"}},
 		{Name: "the world file", Lines: []string{"World load failed: Midgard"}},
 		{Name: "the port, in other words", Lines: []string{"Socket error: Address Already In Use"}},

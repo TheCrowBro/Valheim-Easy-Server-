@@ -19,7 +19,7 @@ servers, so tell the owner if anything looks wrong.
 
 The other games' servers only exist for Windows (Vintage Story, Project
 Zomboid, Enshrouded, Core Keeper, Palworld, Satisfactory and Windrose). They
-are listed under "+ Add a game", greyed out, with "Needs Windows". Minecraft
+are listed under "+ Add a game", grayed out, with "Needs Windows". Minecraft
 shows "Needs Windows" too on a Mac whose macOS can't run the Java the newest
 Minecraft needs.
 

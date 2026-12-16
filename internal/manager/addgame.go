@@ -3,7 +3,7 @@ package manager
 // Add a game (spec 6.1 and 6.2, stream A): the catalog of every game this
 // build can run, the owner's own worlds for a game not yet added, and
 // adding one: its servers.json entry with ports picked (ports.go), the
-// licence accepted (game.StateEULA), the star only when asked (10.2 Q3),
+// license accepted (game.StateEULA), the star only when asked (10.2 Q3),
 // its first world, and the install job.
 
 import (
@@ -28,7 +28,7 @@ type CatalogGame struct {
 	Short       string            `json:"short"`
 	Letter      string            `json:"letter"`
 	Color       string            `json:"color"`
-	Stage       game.Stage        `json:"stage"`     // "preview" is labelled; hidden games aren't listed
+	Stage       game.Stage        `json:"stage"`     // "preview" is labeled; hidden games aren't listed
 	CanRun      game.Level        `json:"canRun"`    // on this computer, from Info.OS
 	NeedsText   string            `json:"needsText"` // "Needs Windows", when it can't
 	DownloadMB  int               `json:"downloadMB"`
@@ -40,7 +40,7 @@ type CatalogGame struct {
 	Schema      game.Schema       `json:"schema"` // the fields asked in Add a game (Field.Add)
 	Ports       []game.PortRole   `json:"ports"`
 	Import      bool              `json:"import"`         // worlds can come from the owner's own game
-	EULA        string            `json:"eula,omitempty"` // the licence to accept first (game.Licensed)
+	EULA        string            `json:"eula,omitempty"` // the license to accept first (game.Licensed)
 	Added       bool              `json:"added"`          // there is an instance of it already
 }
 
@@ -178,7 +178,7 @@ type AddGameRequest struct {
 	ServerName string      `json:"serverName"`
 	Password   string      `json:"password"`
 	Values     game.Values `json:"values,omitempty"` // the other Add fields of the server scope, by key
-	EULA       bool        `json:"eula"`             // the owner ticked the licence box
+	EULA       bool        `json:"eula"`             // the owner ticked the license box
 	Star       bool        `json:"star"`             // "Star it" (unticked by default)
 	World      AddWorld    `json:"world"`
 }
@@ -202,7 +202,7 @@ type AddedGame struct {
 // "newWorld.<key>".
 //
 // Nothing is written until everything asked is known to be right: the
-// settings pass the game's own checks, the licence is accepted, the ports
+// settings pass the game's own checks, the license is accepted, the ports
 // are picked, and an imported world is copied in. Only then is the game
 // written into servers.json (starred only if the owner ticked "Star it",
 // decided 10.2 Q3) and its install job started. The imported world is the
@@ -358,7 +358,7 @@ func addSaved(g game.Game, srv game.Server, in AddGameRequest, now time.Time) (g
 	}
 	if l, ok := g.(game.Licensed); ok && l.EULA() != "" {
 		if !in.EULA {
-			errs["eula"] = "Tick the box to accept the licence first."
+			errs["eula"] = "Tick the box to accept the license first."
 		} else {
 			sv.State[game.StateEULA] = now.Format(time.RFC3339)
 		}

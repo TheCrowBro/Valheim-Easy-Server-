@@ -1304,7 +1304,7 @@ func TestGameMethods(t *testing.T) {
 	if err := m.CreateWorldGame("demo", "Second", game.Values{"seed": "42", "difficulty": "hard"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.CreateWorldGame("demo", "Third", game.Values{"colour": "red"}, false); err == nil {
+	if err := m.CreateWorldGame("demo", "Third", game.Values{"color": "red"}, false); err == nil {
 		t.Fatal("a world with an unknown setting was made")
 	}
 	if err := m.SetWorldValuesGame("demo", "Second", game.Values{"difficulty": "easy"}); err != nil {

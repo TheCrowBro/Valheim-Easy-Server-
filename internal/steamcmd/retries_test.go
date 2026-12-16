@@ -119,14 +119,14 @@ func TestOtherCrashesGetTwoTries(t *testing.T) {
 }
 
 // The Linux SteamCMD starts its lines with ESC[0m, which hid "Success!".
-func TestSuccessBehindColourCodes(t *testing.T) {
+func TestSuccessBehindColorCodes(t *testing.T) {
 	s, _, rec := necesseInstall(t,
 		"\"\\x1b[0mLoading Steam API...OK\\n\"\n\"\\x1b[0mSuccess! App '1169370' fully installed.\\n\"\n")
 	if err := s.Install(context.Background(), false, rec.progress); err != nil {
 		t.Fatalf("Install = %v\n%s", err, rec)
 	}
 	if strings.Contains(rec.String(), "\x1b") {
-		t.Errorf("the output the app keeps still has colour codes: %q", rec.String())
+		t.Errorf("the output the app keeps still has color codes: %q", rec.String())
 	}
 	if !strings.Contains(rec.String(), "progress\tServer files are up to date.\t100") {
 		t.Errorf("no up to date step:\n%s", rec)

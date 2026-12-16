@@ -67,7 +67,7 @@ var errStalled = errors.New("the download stopped")
 // Download fetches url into a temp file next to dest, checks the hash, then renames.
 // Unzip/Untar refuse unsafe paths, keep or set exec bits.
 //
-// dest is only ever the whole, checked file: a failed or cancelled download
+// dest is only ever the whole, checked file: a failed or canceled download
 // leaves whatever was there before. step gets "Downloading <file>…" with the
 // percentage when the size is known (-1 when not); callers that want their
 // own words can rewrite Step.
@@ -147,7 +147,7 @@ func Download(ctx context.Context, url string, hash Hash, dest string, step func
 }
 
 // downloadError says in plain words why a download failed, keeping a
-// cancel recognisable to the caller.
+// cancel recognizable to the caller.
 func downloadError(ctx context.Context, name string, err error) error {
 	switch cause := context.Cause(ctx); {
 	case errors.Is(cause, errStalled):

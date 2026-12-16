@@ -1,7 +1,7 @@
 // Add a game (spec 6.1): every game this version of the app knows, saying
-// whether it runs on this computer (greyed out, with why, when it can't),
+// whether it runs on this computer (grayed out, with why, when it can't),
 // how big it is, the memory it needs and what friends need. Choosing one
-// asks its server name and password, its licence where it has one, and its
+// asks its server name and password, its license where it has one, and its
 // first world: a new one, or one from the owner's own copy of the game.
 // "Star it" is unticked unless the owner ticks it (decisions.md).
 
@@ -64,7 +64,7 @@ function listPage(app) {
     h('p', { class: 'text-2' }, 'Pick a game and the app downloads its server, with anything it needs to run (Java, .NET…). Each game then has its own Start and Stop, and runs beside the others.'),
     h('div', { class: 'gl' }, list.map((c) => gameItem(app, c))),
     list.some((c) => c.canRun === 'no')
-      ? h('p', { class: 'small muted' }, 'Greyed-out games can’t run on this computer. Their servers only exist for other systems; add them on a computer that can run them.') : null);
+      ? h('p', { class: 'small muted' }, 'Grayed-out games can’t run on this computer. Their servers only exist for other systems; add them on a computer that can run them.') : null);
 }
 
 // worldSection asks for the first world: a new one, or one from the
@@ -136,7 +136,7 @@ function formPage(app, id) {
       worldSection(c, f),
       c.eula ? h('label', { class: `key-option eula${f.errors.eula ? ' invalid' : ''}`, style: { marginTop: '18px' } },
         h('input', { type: 'checkbox', checked: f.eula, 'data-action': 'add-eula', 'data-game': c.id }),
-        h('span', null, `I accept ${c.short}’s licence for running its server (`, h('a', { href: c.eula, target: '_blank', rel: 'noopener noreferrer' }, 'read it'), ').',
+        h('span', null, `I accept ${c.short}’s license for running its server (`, h('a', { href: c.eula, target: '_blank', rel: 'noopener noreferrer' }, 'read it'), ').',
           h('small', null, 'The server can’t run without it.'), f.errors.eula ? h('small', { class: 'error' }, f.errors.eula) : null)) : null,
       h('label', { class: 'key-option', style: { marginTop: '14px' } },
         h('input', { type: 'checkbox', checked: f.star, 'data-action': 'add-star', 'data-game': c.id }),

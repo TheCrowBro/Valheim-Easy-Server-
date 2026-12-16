@@ -22,7 +22,7 @@
 // after 10 seconds, so a server that stops answering can't hold the caller
 // forever (pass a longer deadline for a slow command, such as a big world's
 // save). A call that runs out of time returns an error wrapping
-// context.DeadlineExceeded; one whose ctx is cancelled, context.Canceled.
+// context.DeadlineExceeded; one whose ctx is canceled, context.Canceled.
 package rcon
 
 import (
@@ -434,7 +434,7 @@ func withDefault(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 // interrupt makes ctx's end wake a read or write on conn that is waiting,
-// by moving the connection's deadline into the past (a cancelled ctx has
+// by moving the connection's deadline into the past (a canceled ctx has
 // no deadline of its own to wake it). The function it returns unhooks that
 // and, if ctx has already ended, waits until the move is done, so it can't
 // land on a later call's deadlines.

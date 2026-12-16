@@ -675,7 +675,7 @@ func TestUnknownCommandLine(t *testing.T) {
 	os.WriteFile(exe, b, 0o755)
 	out, err := exec.Command(exe, "-port", "1").CombinedOutput()
 	var ee *exec.ExitError
-	if !errors.As(err, &ee) || ee.ExitCode() != 2 || !strings.Contains(string(out), "no game's stand-in recognises") {
+	if !errors.As(err, &ee) || ee.ExitCode() != 2 || !strings.Contains(string(out), "no game's stand-in recognizes") {
 		t.Errorf("%v: %s", err, out)
 	}
 	// Naming the game in fakeserver.json makes any program name work.

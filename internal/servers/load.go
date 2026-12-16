@@ -71,7 +71,7 @@ func readCopy(path string) copyRead {
 	return copyRead{raw: raw, file: f, status: st, err: err}
 }
 
-// parse checks the schema number first, so a newer file is recognised
+// parse checks the schema number first, so a newer file is recognized
 // even when its fields no longer fit this build's types, and reports
 // anything this build can't read as Damaged.
 func parse(raw []byte) (File, Status, error) {

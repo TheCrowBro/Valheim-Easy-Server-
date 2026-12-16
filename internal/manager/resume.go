@@ -46,7 +46,7 @@ var (
 // in progress, guarded by m.mu.
 type resumeRun struct {
 	ids    []string           // the games to start, in order
-	ctx    context.Context    // cancelled when a Discord request calls it off
+	ctx    context.Context    // canceled when a Discord request calls it off
 	cancel context.CancelFunc //
 	// skip ends the waiting at once (an untagged packet: the network works,
 	// since the packet came through it, and someone asked).
@@ -59,7 +59,7 @@ type resumeRun struct {
 
 // startFromWake starts the game a Discord request's wake packet asks for
 // (id, the instance; tag, the request): only that game, once per request,
-// cancelling any pending resume and noting wakeAsked. It runs without m.mu.
+// canceling any pending resume and noting wakeAsked. It runs without m.mu.
 // An error says why it can't start (memory short, busy, turned off, not
 // installed); WK's wakesignal.go then posts that in the game's channel
 // (wakeReply, waker.go).

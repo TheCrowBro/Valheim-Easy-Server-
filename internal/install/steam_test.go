@@ -164,7 +164,7 @@ func TestStartUpdateSkipsWhileAnotherInstalls(t *testing.T) {
 		}
 	}
 	cancel()
-	if err := <-bigDone; err == nil || err.Error() != "cancelled" {
+	if err := <-bigDone; err == nil || err.Error() != "canceled" {
 		t.Errorf("the big install = %v", err)
 	}
 	bigDone <- nil // for the cleanup

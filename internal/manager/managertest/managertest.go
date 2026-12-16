@@ -161,7 +161,7 @@ var (
 
 // Lifecycle adds a game through the manager and takes it through its life,
 // as the owner does in the panel (spec 7.4): Add a game (with its first
-// world, the licence accepted when it has one) and the install job; a
+// world, the license accepted when it has one) and the install job; a
 // start until online; its join card and ports; a stop that saves the
 // world; a start again that loads the same world; and Remove, which keeps
 // the world. It fails the test at the first thing that is wrong, after

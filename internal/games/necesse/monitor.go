@@ -10,7 +10,7 @@ import (
 )
 
 // The console, as the real 1.3.3 server writes it (FACTS.md). Each line
-// starts with a colour code, then the local time in brackets, then the
+// starts with a color code, then the local time in brackets, then the
 // message; debug lines and errors say so after the time:
 //
 //	ESC[39m[2026-11-26 20:17:45] Type help for list of commands.
@@ -75,7 +75,7 @@ var noise = []string{
 	"Picked up JDK_JAVA_OPTIONS",
 }
 
-// splitLine takes the colour codes and the time off a console line: the
+// splitLine takes the color codes and the time off a console line: the
 // message as the Log page shows it, and the line's own time (zero when it
 // has none). The server prints its local time.
 func splitLine(raw string) (string, time.Time) {

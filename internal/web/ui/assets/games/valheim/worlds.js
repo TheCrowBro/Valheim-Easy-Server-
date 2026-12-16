@@ -72,7 +72,7 @@ export async function load(game, force) {
   if (s.loading || (!force && Date.now() - s.loadedAt < 15000)) return;
   s.loading = true;
   try {
-    s.data = normalise(await api(gameApi(game, '/worlds')));
+    s.data = normalize(await api(gameApi(game, '/worlds')));
     s.loadedAt = Date.now();
   } catch (e) {
     if (!s.data) toast(e.message, 'bad');
@@ -82,10 +82,10 @@ export async function load(game, force) {
   view.render();
 }
 
-// normalise fills in what the old page's code reads: each world's options
+// normalize fills in what the old page's code reads: each world's options
 // (the legacy game's answer has them as the old page had them; otherwise
 // they are read back from the world's settings) and the mods catalog.
-function normalise(d) {
+function normalize(d) {
   d.worlds = d.worlds || [];
   d.orphans = d.orphans || [];
   d.mods = d.mods || [];

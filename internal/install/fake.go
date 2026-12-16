@@ -42,7 +42,7 @@ import (
 // is in the server folder or, like a private Java, somewhere else.
 //
 // f.Delay makes the install take that long, reporting progress, as a
-// download would; cancelling ctx stops it.
+// download would; canceling ctx stops it.
 func Fake(f *game.Fake, program string, files []string) game.Installer {
 	return &fakeInstaller{fake: f, program: program, files: files}
 }
