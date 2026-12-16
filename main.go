@@ -32,6 +32,7 @@ import (
 	_ "valheim-easy-server/internal/games/all" // every game this build hosts, found by the manager through internal/game
 	"valheim-easy-server/internal/manager"
 	"valheim-easy-server/internal/platform"
+	"valheim-easy-server/internal/secrets"
 	"valheim-easy-server/internal/selfupdate"
 	"valheim-easy-server/internal/steamcmd"
 	"valheim-easy-server/internal/tray"
@@ -146,6 +147,9 @@ func main() {
 	}
 
 	opt := manager.Options{DataDir: dataDir, AppExe: exe, Logger: logger, DiscordURL: *devDiscord, AppVersion: version}
+	// The Discord token and webhooks and the JetKVM key go in the Keychain
+	// (Mac) or are encrypted for this Windows user, not in plain files.
+	opt.Secrets = secrets.OS(dataDir)
 	if *devDiscord != "" {
 		opt.DiscordAPI = strings.TrimRight(*devDiscord, "/") + "/api/v10" // where the waker's bot token is checked
 	}
@@ -447,7 +451,7 @@ func gamesIdle(st manager.Status) bool {
 // progress, such as a restart or a backup, is waited for first: closing
 // straight away would leave a server running with nothing watching it, or
 // let a restart start it again as the app closes. Jobs that are only
-// getting a game ready to start are cancelled. It returns an error when a
+// getting a game ready to start are canceled. It returns an error when a
 // game is still running after five minutes, or the app is updating and
 // nothing can be stopped.
 func stopAndWait(m serverStopper, logger *log.Logger) error {

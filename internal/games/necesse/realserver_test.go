@@ -60,7 +60,10 @@ func realServerChecks(t *testing.T, g game.Game) {
 	// second start on the same world, a takeover whose stop has no console
 	// and goes to Ctrl+C, and a backup that restores.
 	t.Run("conformance", func(t *testing.T) {
-		gametest.Conformance(t, g, gametest.Options{Real: true, World: "RealCheck"})
+		// Its stop on the world it just made waits as the subtest below
+		// does: gate run 49856563743 typed "stop" 3 s after the new
+		// world's save and the server stopped without finishing it.
+		gametest.Conformance(t, g, gametest.Options{Real: true, World: "RealCheck", NewWorldSettles: newWorldSettles})
 	})
 
 	// The parts particular to Necesse.
@@ -96,6 +99,7 @@ func realServerChecks(t *testing.T, g game.Game) {
 		})
 		ready := s.Plan().ReadyWait + 5*time.Minute
 		s.WaitEvent("online", "", ready)
+		onlineAt := time.Now()
 		rec := s.Record()
 		build, _ := s.Server().Build()
 		t.Logf("FACTS: installed Steam build %s (%s), Necesse %s", build.Build, build.Date.Format("2006-01-02"), s.State().Version)
@@ -124,8 +128,17 @@ func realServerChecks(t *testing.T, g game.Game) {
 			t.Errorf("\"save\" didn't write the world (%v, before %v)", saved, first)
 		}
 
-		// "stop" saves and ends it.
+		// "stop" saves and ends it, once the new world has settled: typed
+		// 5 s after the world was ready (Mac run 47043003212), "stop"
+		// printed "Starting world save" and stopped the server without
+		// finishing it, as FACTS.md found at 12 s on Linux, while 20 s
+		// after ready it saved in full. The test's "save" just before
+		// doesn't change that, so the stop waits until the world has been
+		// up for newWorldSettles.
 		time.Sleep(1100 * time.Millisecond)
+		if left := newWorldSettles - time.Since(onlineAt); left > 0 {
+			time.Sleep(left)
+		}
 		s.Stop()
 		stopped := modTime(t, zipPath)
 		if !stopped.After(saved) {
@@ -506,3 +519,7 @@ func modTime(t *testing.T, path string) time.Time {
 	}
 	return st.ModTime()
 }
+
+// newWorldSettles is how long a world made moments before has to run
+// before "stop" saves it in full (FACTS.md, "stop can cut its save short").
+const newWorldSettles = 20 * time.Second

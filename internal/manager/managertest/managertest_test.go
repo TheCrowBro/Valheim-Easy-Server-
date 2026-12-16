@@ -8,7 +8,7 @@ import (
 )
 
 // minecraftRequest is Add a game for Minecraft as the panel sends it: the
-// licence ticked, a new world, and the other settings left to their
+// license ticked, a new world, and the other settings left to their
 // defaults. The stand-in and the real server get the same request.
 func minecraftRequest() manager.AddGameRequest {
 	return manager.AddGameRequest{
@@ -28,13 +28,13 @@ func TestStandInMinecraft(t *testing.T) {
 	Lifecycle(t, m, minecraftRequest(), StandIn)
 }
 
-// The licence is asked for: without it nothing is added or written.
-func TestMinecraftNeedsTheLicence(t *testing.T) {
+// The license is asked for: without it nothing is added or written.
+func TestMinecraftNeedsTheLicense(t *testing.T) {
 	m := New(t, Options{Fake: true})
 	req := minecraftRequest()
 	req.EULA = false
 	if _, err := m.AddGame(req); err == nil {
-		t.Fatal("Minecraft was added without the licence")
+		t.Fatal("Minecraft was added without the license")
 	}
 	if g := Game(m, "minecraft"); g != nil {
 		t.Fatalf("a refused add left the game in the list: %+v", g)

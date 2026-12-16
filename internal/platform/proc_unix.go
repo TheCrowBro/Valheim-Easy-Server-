@@ -29,7 +29,7 @@ func HiddenProcAttr() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Setpgid: true}
 }
 
-// KillGroupOnCancel makes cancelling a command started with
+// KillGroupOnCancel makes canceling a command started with
 // HiddenProcAttr end its whole process group, not just the program itself.
 // SteamCMD's steamcmd.sh runs the real SteamCMD as a child, which would
 // otherwise carry on downloading, and keep the output open, after a cancel.

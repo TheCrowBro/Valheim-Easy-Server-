@@ -78,7 +78,7 @@ var (
 // Query asks the server at addr ("host:port", its query port) about
 // itself, answering the challenge newer servers send first. It gives up
 // at ctx's deadline, or after 2 seconds when ctx has none; running out of
-// time gives an error wrapping context.DeadlineExceeded, and a cancelled
+// time gives an error wrapping context.DeadlineExceeded, and a canceled
 // ctx one wrapping context.Canceled.
 func Query(ctx context.Context, addr string) (Info, error) {
 	if _, ok := ctx.Deadline(); !ok {
@@ -195,7 +195,7 @@ func failure(ctx context.Context, addr string, err error) error {
 }
 
 // interrupt makes ctx's end wake a read or write on conn that is waiting,
-// by moving the connection's deadline into the past (a cancelled ctx has
+// by moving the connection's deadline into the past (a canceled ctx has
 // no deadline of its own to wake it). The function it returns unhooks that
 // and, if ctx has already ended, waits until the move is done.
 func interrupt(ctx context.Context, conn net.Conn) (release func()) {

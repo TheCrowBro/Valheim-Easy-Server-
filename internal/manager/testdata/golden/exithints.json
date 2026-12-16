@@ -1,6 +1,6 @@
 [
   {
-    "name": "nothing recognised",
+    "name": "nothing recognized",
     "lines": [
       "Valheim version: l-0.219.16 (network version 34)",
       "Crash!!! NullReferenceException"

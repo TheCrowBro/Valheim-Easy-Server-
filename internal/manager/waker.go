@@ -36,6 +36,7 @@ import (
 	"valheim-easy-server/internal/jetkvm"
 	"valheim-easy-server/internal/servers"
 	"valheim-easy-server/internal/waker"
+	"valheim-easy-server/internal/wol"
 )
 
 // wakerFile is what the app knows about the waker it put on the JetKVM,
@@ -52,6 +53,18 @@ type wakerFile struct {
 	// game is owed from before a sleep.
 	Last string    `json:"last,omitempty"`
 	At   time.Time `json:"at,omitzero"`
+	// LastSleep is the last /cmnd sleep request heard, for the Discord
+	// page. Older apps ignore it.
+	LastSleep *SleepHeard `json:"lastSleep,omitempty"`
+}
+
+// SleepHeard is a /cmnd sleep request the app heard, and what it did.
+type SleepHeard struct {
+	At time.Time `json:"at"`
+	// Result is "sleep" (it went to sleep), "playing" (someone was
+	// playing, so it stayed awake) or "ignored" (Why says why).
+	Result string `json:"result"`
+	Why    string `json:"why,omitempty"`
 }
 
 // wakerSetup is what a waker is installed with, apart from the token. It
@@ -107,8 +120,10 @@ type wakerState struct {
 	// sleepNonces are the /sleep requests answered lately (by nonce), so
 	// the waker's repeats of one request, or a recorded packet sent again
 	// within its time window, do nothing more.
-	sleepIgnoredAt time.Time
-	sleepNonces    map[string]time.Time
+	// sleepIgnoredAt and sleepPostedAt are when an ignored request was last
+	// told in the activity feed, and in Discord.
+	sleepIgnoredAt, sleepPostedAt time.Time
+	sleepNonces                   map[string]sleepSeen
 
 	kickMu sync.Mutex    // guards kick, so starsChanged works with or without m.mu
 	kick   chan struct{} // the commands changed: wakerLoop updates the waker a little later
@@ -130,10 +145,52 @@ type WakerView struct {
 	Busy      bool          `json:"busy"`
 	Missing   string        `json:"missing,omitempty"` // why this copy of the app can't install it
 	CanPost   bool          `json:"canPost"`           // the join-code channel is set up, so links can be posted there
+	// Health is how the waker is doing, from what the app knows already
+	// (its last look at the JetKVM, and what it heard): only while it's on.
+	Health *WakerHealth `json:"health,omitempty"`
 	// Commands are the starred games' slash commands (R3), each with why it
 	// can't work when it can't, for the Discord page; none when the waker
 	// is set up as R2 sets it up (/valheim alone).
 	Commands []WakerCommand `json:"commands,omitempty"`
+}
+
+// WakerHealth is the waker's health, for one line on the Discord page.
+type WakerHealth struct {
+	// Running says the waker answered the app's last look at the JetKVM;
+	// Version is its version then, and Want this app's, which it should
+	// match (the app updates it within half an hour).
+	Running bool   `json:"running"`
+	Version string `json:"version,omitempty"`
+	Want    string `json:"want,omitempty"`
+	// KeyOK says whether it signs /cmnd sleep with this app's key: by what
+	// the waker says, or (an older waker says nothing) by what it was
+	// installed with. Absent when it can't be told.
+	KeyOK *bool `json:"keyOk,omitempty"`
+	// LastSleep is the last /cmnd sleep request this app heard.
+	LastSleep *SleepHeard `json:"lastSleep,omitempty"`
+	// Woke is when the computer last woke up while the app ran.
+	Woke time.Time `json:"woke,omitzero"`
+}
+
+// wakerHealthLocked is the waker's health from what the app knows.
+func (m *Manager) wakerHealthLocked() *WakerHealth {
+	f := m.wk.file
+	h := &WakerHealth{Want: m.opt.AppVersion, Woke: m.life.wokeAt, LastSleep: f.LastSleep}
+	if st := m.wk.status; st != nil {
+		h.Running, h.Version = true, st.Version
+	}
+	want := wol.SleepKeyID(f.Secret)
+	have := ""
+	if st := m.wk.status; st != nil && st.Key != "" {
+		have = st.Key
+	} else if f.Setup.Sleep != "" {
+		have = f.Setup.Sleep
+	}
+	if want != "" && have != "" {
+		ok := want == have
+		h.KeyOK = &ok
+	}
+	return h
 }
 
 // WakerCommand is one starred game's slash command.
@@ -153,13 +210,19 @@ func (m *Manager) loadWaker() {
 		m.log.Printf("jetkvm.json: %v", err)
 		return
 	}
+	plain := f.Secret != ""
+	f.Secret = m.vault.Reveal(secretSleep, f.Secret)
 	m.wk.file = f
+	if plain && m.vault.Stored() {
+		m.saveWaker() // the secret moves to the store (secrets.go)
+	}
 }
 
 func (m *Manager) saveWaker() {
 	m.mu.Lock()
-	b, err := json.MarshalIndent(m.wk.file, "", "  ")
+	f := m.wk.file
 	m.mu.Unlock()
+	b, err := json.MarshalIndent(m.hideWaker(f), "", "  ")
 	if err == nil {
 		err = writeFileAtomic(m.dataFile("jetkvm.json"), b, 0o600)
 	}
@@ -181,10 +244,11 @@ func (m *Manager) jetkvmKey() (ssh.Signer, error) {
 	m.keyMu.Lock()
 	defer m.keyMu.Unlock()
 	path := m.dataFile("jetkvm-key.pem")
-	pemKey, err := os.ReadFile(path)
-	if errors.Is(err, os.ErrNotExist) {
+	// It is kept in the secret store when there is one (secrets.go).
+	pemKey, err := m.loadJetKVMKey(path)
+	if err == nil && pemKey == nil {
 		if pemKey, err = jetkvm.NewKey(); err == nil {
-			err = writeFileAtomic(path, pemKey, 0o600)
+			err = m.saveJetKVMKey(path, pemKey)
 		}
 	}
 	if err != nil {
@@ -357,8 +421,7 @@ func (m *Manager) wakerPlan(ctx context.Context, token string) (waker.Config, wa
 	setup.Query = "" // in the commands now
 	setup.Games = commandsPrint(cmds)
 	secret := m.sleepSecret()
-	sum := sha256.Sum256([]byte(secret))
-	setup.Sleep = hex.EncodeToString(sum[:4])
+	setup.Sleep = wol.SleepKeyID(secret)
 	cfg := waker.Config{Token: token, MAC: setup.MAC, Guild: setup.Guild, Games: &cmds, Secret: secret}
 	return cfg, setup, nil
 }
@@ -493,7 +556,7 @@ func (m *Manager) InstallWaker(addr, token string, trust bool) error {
 	// The secret /cmnd sleep is signed with and the last game stay: they are
 	// the app's, not the install's.
 	m.wk.file = wakerFile{HostKey: hostKey, AppID: appID, Bot: name, Setup: setup, At: now,
-		Secret: m.wk.file.Secret, Last: m.wk.file.Last}
+		Secret: m.wk.file.Secret, Last: m.wk.file.Last, LastSleep: m.wk.file.LastSleep}
 	m.wk.status, m.wk.at, m.wk.problem, m.wk.action = &st, now, "", ""
 	m.wk.picked = m.wk.planned
 	m.mu.Unlock()
@@ -590,6 +653,7 @@ func (m *Manager) WakerView(live bool) WakerView {
 	}
 	if s.DiscordWake {
 		v.Status, v.CheckedAt, v.Problem, v.Action = m.wk.status, m.wk.at, m.wk.problem, m.wk.action
+		v.Health = m.wakerHealthLocked()
 	}
 	if f.AppID != "" {
 		v.Invite = waker.Invite(f.AppID, f.Setup.Guild)

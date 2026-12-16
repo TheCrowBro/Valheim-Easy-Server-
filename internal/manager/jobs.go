@@ -43,7 +43,7 @@ func (e *BusyError) Error() string {
 	return fmt.Sprintf("Please wait: %s is still in progress.", e.Title)
 }
 
-var errCancelled = errors.New("Cancelled.")
+var errCanceled = errors.New("Canceled.")
 
 // fieldErrors hands a game's field errors to the panel the way settings
 // errors always went (config.FieldErrors), so the old panel shows them
@@ -206,8 +206,8 @@ func (m *Manager) launchJobAs(inst *instance, kind, title string, cancellable, q
 		m.mu.Lock()
 		now := time.Now()
 		job.Finished = &now
-		if errors.Is(err, errCancelled) {
-			job.Result = "Cancelled."
+		if errors.Is(err, errCanceled) {
+			job.Result = "Canceled."
 		} else if err != nil {
 			job.Error = err.Error()
 			var ae *ActionError
@@ -238,7 +238,7 @@ func (m *Manager) legacyJobLocked() *Job {
 }
 
 // CancelJob cancels the legacy instance's job (or the app's), if it can be
-// cancelled.
+// canceled.
 func (m *Manager) CancelJob() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -251,7 +251,7 @@ func (m *Manager) CancelJob() error {
 		return nil
 	}
 	if !job.Cancellable {
-		return errors.New("This can't be cancelled at this point.")
+		return errors.New("This can't be canceled at this point.")
 	}
 	cancel()
 	return nil

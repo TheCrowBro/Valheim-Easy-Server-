@@ -88,7 +88,7 @@ function inactiveRow(g) {
     starButton(g));
 }
 
-// memoryCard is the memory bar: each running game in its colour, the rest
+// memoryCard is the memory bar: each running game in its color, the rest
 // of the computer's programs, and what's free.
 function memoryCard(st) {
   const L = st.live || {};

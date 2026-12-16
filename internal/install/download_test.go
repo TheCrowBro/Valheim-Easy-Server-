@@ -12,8 +12,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -186,7 +188,7 @@ func TestDownloadCancel(t *testing.T) {
 			t.Errorf("Download = %v, want a cancel", err)
 		}
 	case <-time.After(10 * time.Second):
-		t.Fatal("a cancelled download carried on")
+		t.Fatal("a canceled download carried on")
 	}
 	onlyDest(t, dir)
 }
@@ -208,4 +210,63 @@ func TestDownloadStall(t *testing.T) {
 		t.Errorf("the stalled download took %v to give up", took)
 	}
 	onlyDest(t, dir)
+}
+
+// brokenOnce serves body whole, except that its first `breaks` requests
+// are cut off, as a connection reset or timeout does: after half the body,
+// or with half false before any answer. It counts the requests.
+func brokenOnce(t *testing.T, body string, breaks int32, half ...bool) (*httptest.Server, *atomic.Int32) {
+	t.Helper()
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n.Add(1) <= breaks {
+			if len(half) == 0 || half[0] {
+				w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+				w.Write([]byte(body[:len(body)/2]))
+				w.(http.Flusher).Flush()
+			}
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				conn.Close()
+			}
+			return
+		}
+		w.Write([]byte(body))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &n
+}
+
+// A connection that breaks partway is tried again from the start, and the
+// file comes whole; one that keeps breaking gives up after netTries.
+func TestDownloadTriesABrokenConnectionAgain(t *testing.T) {
+	srv, n := brokenOnce(t, payload, 1)
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "server.zip")
+	if err := Download(context.Background(), srv.URL+"/server.zip", Hash{Algo: "sha256", Hex: sums([]byte(payload))["sha256"]}, dest, nil); err != nil {
+		t.Fatalf("Download after one broken connection = %v", err)
+	}
+	if b, _ := os.ReadFile(dest); string(b) != payload || n.Load() != 2 {
+		t.Errorf("got %d bytes after %d requests", len(b), n.Load())
+	}
+	onlyDest(t, dir, "server.zip")
+
+	always, m := brokenOnce(t, payload, 100)
+	err := Download(context.Background(), always.URL+"/server.zip", Hash{}, filepath.Join(dir, "again.zip"), nil)
+	if err == nil || !strings.HasPrefix(err.Error(), "Couldn't download again.zip. Check the internet connection.") || m.Load() != netTries {
+		t.Errorf("Download over a connection that always breaks = %v after %d requests, want %d", err, m.Load(), netTries)
+	}
+	onlyDest(t, dir, "server.zip")
+}
+
+// A site's list is asked for again after a broken connection too.
+func TestGetJSONTriesABrokenConnectionAgain(t *testing.T) {
+	old := client
+	client = &http.Client{}
+	defer func() { client = old }()
+	srv, n := brokenOnce(t, `{"version": "25.0.5"}`, 1, false)
+	var v struct{ Version string }
+	if err := getJSON(context.Background(), srv.URL, "the site", &v); err != nil || v.Version != "25.0.5" || n.Load() != 2 {
+		t.Errorf("getJSON = %v, %+v after %d requests", err, v, n.Load())
+	}
 }

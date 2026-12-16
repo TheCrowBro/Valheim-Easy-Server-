@@ -255,7 +255,7 @@ func (m *Manager) InstallGame(id string, repair bool) error {
 	return m.installGame(inst, repair)
 }
 
-// CancelGameJob cancels the instance's job, if it can be cancelled.
+// CancelGameJob cancels the instance's job, if it can be canceled.
 func (m *Manager) CancelGameJob(id string) error {
 	inst, err := m.instanceByID(id)
 	if err != nil {
@@ -267,7 +267,7 @@ func (m *Manager) CancelGameJob(id string) error {
 		return nil
 	}
 	if !inst.job.Cancellable {
-		return errors.New("This can't be cancelled at this point.")
+		return errors.New("This can't be canceled at this point.")
 	}
 	inst.jobCancel()
 	return nil
@@ -480,10 +480,16 @@ func (m *Manager) updateServers(change func(*servers.File) error) error {
 	defer m.serversMu.Unlock()
 	var next servers.File
 	err := servers.Update(filepath.Join(m.opt.DataDir, servers.FileName), func(f *servers.File) error {
+		// The file leaves out the webhooks the secret store keeps
+		// (secrets.go): change sees them, and they are left out again.
+		m.revealServers(f)
+		before := cloneServers(*f)
 		if err := change(f); err != nil {
 			return err
 		}
-		next = *f // Update's own copy, which nothing changes after this
+		next = cloneServers(*f) // a copy hideServers leaves as it is
+		m.forgetServers(before, next)
+		m.hideServers(f)
 		return nil
 	})
 	if err != nil {
@@ -537,7 +543,7 @@ type GameSettingsChange struct {
 	StartWithApp    *bool              `json:"startWithApp,omitempty"`
 	Disabled        *bool              `json:"disabled,omitempty"` // turning a running game off stops it first
 	Discord         *GameDiscordChange `json:"discord,omitempty"`  // discord.go (D)
-	// EULA ticks the game's licence box (game.Licensed) for an instance that
+	// EULA ticks the game's license box (game.Licensed) for an instance that
 	// lost it, such as one rebuilt from its folders (3.4).
 	EULA *bool `json:"eula,omitempty"`
 }
@@ -553,6 +559,9 @@ type AppSettingsChange struct {
 	StartAfterWake *bool `json:"startAfterWake,omitempty"`
 	CleanJokes     *bool `json:"cleanJokes,omitempty"`
 	RouterPorts    *bool `json:"routerPorts,omitempty"`
+	// DismissFirewallNotice hides the Mac firewall notice for this build
+	// (servers.json app.firewallNotice).
+	DismissFirewallNotice bool `json:"dismissFirewallNotice,omitempty"`
 }
 
 // --- worlds -----------------------------------------------------------------

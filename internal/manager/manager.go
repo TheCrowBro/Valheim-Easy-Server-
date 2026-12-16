@@ -28,6 +28,7 @@ import (
 	"valheim-easy-server/internal/game"
 	"valheim-easy-server/internal/jetkvm"
 	"valheim-easy-server/internal/platform"
+	"valheim-easy-server/internal/secrets"
 	"valheim-easy-server/internal/selfupdate"
 	"valheim-easy-server/internal/servers"
 	"valheim-easy-server/internal/stats"
@@ -72,6 +73,11 @@ type Options struct {
 	Relaunch        func() // closes the app and starts the program at AppExe, after an update
 	SampleInterval  time.Duration
 	RestartDelay    time.Duration // wait before restarting after a crash
+	// Secrets is where the Discord bot token, webhook links, the waker's
+	// sleep secret and the JetKVM key are kept instead of the plain files
+	// (main gives secrets.OS: the Keychain, or DPAPI on Windows). nil keeps
+	// them in the files, as before; tests give a secrets.Memory.
+	Secrets secrets.Store
 
 	// Games are more games, for tests: an instance's game is looked up here
 	// before the registry's, so a test can run a made-up game (the
@@ -128,9 +134,11 @@ type Manager struct {
 	wg     sync.WaitGroup
 	exits  sync.WaitGroup // servers that have exited, being wrapped up
 
-	discordPending atomic.Int32 // queued or being posted
-	keyMu          sync.Mutex   // the app's key for the JetKVM is made once
-	runFileMu      sync.Mutex   // run records, written by saveRunInfo
+	discordPending atomic.Int32   // queued or being posted
+	keyMu          sync.Mutex     // the app's key for the JetKVM is made once
+	vault          *secrets.Vault // secrets.go: keeps secrets out of the plain files
+	secretsPlain   atomic.Bool    // secrets.go: within the day they stay in the files too
+	runFileMu      sync.Mutex     // run records, written by saveRunInfo
 
 	// The legacy game's settings and folders as immutable snapshots, swapped
 	// by saveSettingsLocked, so its adapter can read them without m.mu
@@ -220,8 +228,11 @@ func New(opt Options) (*Manager, error) {
 		// app restarts: an open control panel tells jobs apart by number.
 		jobSeq: int(time.Now().UnixMilli()),
 	}
+	m.vault = secrets.NewVault(opt.Secrets, func(line string) { m.log.Printf("secrets: %s", line) })
+	m.vault.KeepPlain(true) // until startSecrets knows the day of grace is over
 	settingsPath := filepath.Join(opt.DataDir, "settings.json")
 	s, existed, err := config.Load(settingsPath)
+	s = m.revealSettings(s)
 	if err != nil {
 		// Keep the damaged file for inspection and start from defaults.
 		broken := settingsPath + ".damaged-" + time.Now().Format("20060102-150405")
@@ -233,7 +244,7 @@ func New(opt Options) (*Manager, error) {
 	m.paths = config.ResolvePaths(opt.DataDir, s)
 	m.snapshotLocked()
 	if !existed {
-		if err := config.Save(settingsPath, s); err != nil {
+		if err := config.Save(settingsPath, m.hideSettings(s)); err != nil {
 			return nil, fmt.Errorf("can't write to %s: %w", opt.DataDir, err)
 		}
 	}
@@ -297,6 +308,7 @@ func New(opt Options) (*Manager, error) {
 	m.loadPlayed(inst)
 	m.loadRecords(inst)
 	m.loadWaker()
+	m.startSecrets(time.Now())
 	m.machine = platform.Machine()
 	m.machineIdleSince = time.Now()
 	return m, nil
@@ -323,6 +335,7 @@ func (m *Manager) Start() {
 	m.go_(m.checksLoop)
 	m.go_(m.discordLoop)
 	m.go_(m.updateLoop)
+	m.go_(m.secretsLoop)
 	m.go_(func() {
 		// Every game this version runs; a foreign one's files are never read.
 		m.eachInstance(func(i *instance) {

@@ -44,6 +44,11 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "building fake server: %v\n%s", err, out)
 		os.Exit(1)
 	}
+	// The fake loads its world in a fifth of the time. Tests that need a
+	// slow load set FAKE_VALHEIM_SPEED, which wins over this.
+	if os.Getenv("FAKE_VALHEIM_LOAD") == "" {
+		os.Setenv("FAKE_VALHEIM_LOAD", "200ms")
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

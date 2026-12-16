@@ -38,7 +38,7 @@ var installedCodes = map[int]bool{0: true, 3010: true, 1641: true, 1638: true}
 
 // errorCancelled is Windows' ERROR_CANCELLED: the owner said No to the
 // administrator prompt.
-const errorCancelled = 1223
+const errorCanceled = 1223
 
 // EnsurePrereq installs p unless it is already installed.
 //
@@ -82,11 +82,11 @@ func EnsurePrereq(ctx context.Context, p Prereq, step func(game.Progress)) error
 		return ctx.Err()
 	case errors.Is(err, errors.ErrUnsupported):
 		return fmt.Errorf("%s isn't installed, and the app can't install it on this computer.", p.Name)
-	case err != nil && (code == errorCancelled || errors.Is(err, syscall.Errno(errorCancelled))):
+	case err != nil && (code == errorCanceled || errors.Is(err, syscall.Errno(errorCanceled))):
 		return fmt.Errorf("%s wasn't installed: it needs you to click Yes when Windows asks for permission. Try again.", p.Name)
 	case err != nil:
 		return fmt.Errorf("Couldn't install %s (%v).", p.Name, err)
-	case code == errorCancelled:
+	case code == errorCanceled:
 		return fmt.Errorf("%s wasn't installed: it needs you to click Yes when Windows asks for permission. Try again.", p.Name)
 	case !installedCodes[code]:
 		return fmt.Errorf("The %s installer failed (exit code %d).", p.Name, code)

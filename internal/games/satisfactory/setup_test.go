@@ -493,7 +493,7 @@ func TestNewRunCancelsOldSetup(t *testing.T) {
 	select {
 	case <-first.done:
 		if first.err == nil {
-			t.Errorf("the cancelled setup says it finished well")
+			t.Errorf("the canceled setup says it finished well")
 		}
 	case <-time.After(5 * time.Second):
 		t.Errorf("the first run's setup is still waiting after a new run started")

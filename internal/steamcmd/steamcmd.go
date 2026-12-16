@@ -118,7 +118,7 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 	unlock, err := lockSteam(ctx, s.name(), !skipsIfBusy(ctx), progress)
 	if err != nil {
 		if ctx.Err() != nil {
-			return errors.New("cancelled")
+			return errors.New("canceled")
 		}
 		return err
 	}
@@ -130,7 +130,7 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 	if fresh {
 		s.warmUp(ctx, progress)
 		if ctx.Err() != nil {
-			return errors.New("cancelled")
+			return errors.New("canceled")
 		}
 	}
 	if err := os.MkdirAll(s.InstallDir, 0o755); err != nil {
@@ -155,8 +155,14 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 	// disk was fine, so there is a third try, but only for failures that
 	// look like that kind of first-run flakiness (see runError.retry): a
 	// full disk or a missing Rosetta won't get better by asking again.
+	manifest := filepath.Join(installDir, "steamapps", "appmanifest_"+s.appID()+".acf")
+	_, statErr := os.Stat(manifest)
+	firstInstall := errors.Is(statErr, os.ErrNotExist)
 	var lastErr error
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if attempt > 1 && firstInstall {
+			s.forgetFailedTry(manifest)
+		}
 		progress(Progress{Step: "Connecting to Steam…", Percent: -1})
 		lastErr = s.run(ctx, args, progress)
 		if lastErr == nil || ctx.Err() != nil {
@@ -170,9 +176,25 @@ func (s *SteamCMD) Install(ctx context.Context, validate bool, progress func(Pro
 		}
 	}
 	if ctx.Err() != nil {
-		return errors.New("cancelled")
+		return errors.New("canceled")
 	}
 	return lastErr
+}
+
+// forgetFailedTry removes the app's manifest that a failed try of a first
+// install left in the install folder, so the next try starts as the first
+// did. The real runs show why: on a fresh folder the first try fails with
+// "Missing configuration", and the next try then either downloads at once
+// ("Update state (0x1) running", Mac run 47723747029) or, when Steam
+// finds the app already set up there, goes "(0x3) reconfiguring, progress
+// 0.00 (0 / 0)" and ends in state 0x202, as did every try after it (Mac
+// run 47722049237, Windows runs 47813293412 and 48846740431). With no game
+// files there yet, the manifest is all the failed try leaves to find.
+func (s *SteamCMD) forgetFailedTry(manifest string) {
+	err := os.Remove(manifest)
+	if err == nil && s.Output != nil {
+		s.Output("Removed " + filepath.Base(manifest) + ", left by the failed try, so the next try starts afresh.")
+	}
 }
 
 // maxAttempts is how many times an install runs SteamCMD at most.
@@ -362,7 +384,7 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 	if err := platform.StartCmd(cmd); err != nil {
 		return fmt.Errorf("couldn't start SteamCMD: %v", err)
 	}
-	// Stop reading once cancelled, even if something SteamCMD started
+	// Stop reading once canceled, even if something SteamCMD started
 	// outside its process group still holds the output open.
 	stopClosing := context.AfterFunc(ctx, func() { stdout.Close() })
 	defer stopClosing()
@@ -424,12 +446,12 @@ func (s *SteamCMD) run(ctx context.Context, args []string, progress func(Progres
 	return errors.New("SteamCMD finished without confirming the install. Last message: " + lastLine)
 }
 
-// ansiSeq matches the colour and cursor sequences the Linux SteamCMD wraps
+// ansiSeq matches the color and cursor sequences the Linux SteamCMD wraps
 // around its lines (it starts "Success!" with ESC[0m), which would
 // otherwise hide the word from every pattern anchored at the line start.
 var ansiSeq = regexp.MustCompile("\x1b\\[[0-9;?]*[ -/]*[@-~]")
 
-// cleanLine strips colour codes and spaces from one output line. Lines
+// cleanLine strips color codes and spaces from one output line. Lines
 // holding macOS's "Missing String for EOSType" noise come back empty: it is
 // printed over and over and means nothing to the owner.
 func cleanLine(raw string) string {

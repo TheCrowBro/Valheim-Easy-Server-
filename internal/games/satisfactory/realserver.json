@@ -1,7 +1,7 @@
 {
   "os": ["windows-latest"],
-  "onDemand": true,
-  "timeoutMinutes": 120,
+  "onDemand": false,
+  "timeoutMinutes": 90,
   "package": "./internal/games/satisfactory/",
   "run": "TestRealServer"
 }

@@ -194,6 +194,43 @@ function setupSteps() {
       wk.missing ? h('p', { class: 'small muted', style: { marginTop: '8px' } }, wk.missing) : null));
 }
 
+// healthLines is the waker's health as short lines, [kind, text] with kind
+// 'ok' or 'warn', from GET /api/jetkvm (its health and the waker's own
+// status, both as the app last saw them). mac: the server computer is a Mac.
+export function healthLines(w, mac, now = Date.now()) {
+  const hl = w && w.health;
+  if (!hl) return [];
+  const out = [];
+  if (!hl.running) out.push(['warn', 'The helper on the JetKVM didn’t answer the last check.']);
+  else if (hl.want && hl.version !== hl.want) out.push(['warn', `The helper is version ${hl.version || 'unknown'}, and this app has ${hl.want}: the app updates it within half an hour.`]);
+  else out.push(['ok', `The helper is running${hl.version ? ', version ' + hl.version : ''}.`]);
+  if (hl.keyOk === false) out.push(['warn', 'The helper’s /cmnd sleep key doesn’t match this app’s: click Install again below.']);
+  else if (hl.keyOk === true) out.push(['ok', 'Its /cmnd sleep key matches this app’s.']);
+  const heard = hl.lastSleep;
+  if (heard) {
+    const what = heard.result === 'sleep' ? 'the computer went to sleep'
+      : heard.result === 'playing' ? 'someone was playing, so it stayed awake'
+        : 'it was ignored: ' + (heard.why || 'no reason given');
+    out.push([heard.result === 'ignored' ? 'warn' : 'ok', `Last /cmnd sleep heard ${ago(heard.at, now)}: ${what}.`]);
+  }
+  // The helper sent one and got no answer, and this app heard none around
+  // then (the two clocks may differ by a few minutes).
+  const st = w.status || {};
+  if (st.lastSleep && st.sleepAnswer === 'none' && (!heard || new Date(heard.at).getTime() < new Date(st.lastSleep).getTime() - 5 * 60e3)) {
+    out.push(['warn', `The helper sent /cmnd sleep ${ago(st.lastSleep, now)}, but this computer didn’t hear it. ` +
+      (mac ? 'Check that the macOS firewall lets the app in (System Settings → Network → Firewall → Options).' : 'Check that Windows Firewall lets the app in.')]);
+  }
+  if (hl.woke) out.push(['ok', `This computer last woke up ${ago(hl.woke, now)}.`]);
+  return out;
+}
+
+function healthBox() {
+  const lines = healthLines(wk, isMac(appRef && appRef.status));
+  if (!lines.length) return null;
+  return h('div', { class: 'health', style: { marginTop: '12px' } },
+    lines.map(([kind, text]) => h('p', { class: 'small health-line' + (kind === 'warn' ? ' warn' : ' text-2') }, icon(kind === 'warn' ? 'alert' : 'check'), h('span', null, text))));
+}
+
 function wakerStatus() {
   const st = wk.status;
   const bot = h('b', null, wk.bot || (st && st.bot) || 'The bot');
@@ -213,6 +250,7 @@ function wakerStatus() {
   return [
     top,
     notInDiscord ? callout('warn', 'alert', h('p', null, h('strong', null, 'Last step: add the bot to your Discord server. '), 'Someone who can manage the Discord server has to do it.'), inviteRow()) : null,
+    healthBox(),
     h('p', { class: 'small muted', style: { marginTop: '12px' } }, [wk.address ? `JetKVM at ${wk.address}` : '', wk.checkedAt ? `Checked ${ago(wk.checkedAt)}` : ''].filter(Boolean).join(' · ')),
     !notInDiscord && wk.invite ? h('details', { class: 'where' }, h('summary', null, 'Add the bot to Discord again'), inviteRow()) : null,
     h('details', { class: 'where' }, h('summary', null, 'Change the bot token or the JetKVM’s address'),

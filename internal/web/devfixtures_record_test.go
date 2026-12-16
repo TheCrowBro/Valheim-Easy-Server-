@@ -161,7 +161,7 @@ func TestRecordDevFixtures(t *testing.T) {
 	}
 	// The second one's start is refused for memory. Its wrapper (moreMemory)
 	// hides what its Game has beyond game.Game (game.Licensed), so it must
-	// be one without a licence to accept.
+	// be one without a license to accept.
 	for i := 2; i < len(picked); i++ {
 		if _, licensed := picked[1].(game.Licensed); !licensed {
 			break
@@ -219,11 +219,11 @@ func TestRecordDevFixtures(t *testing.T) {
 		if j := ts.waitJobDone(added.Job); j.Error != "" {
 			t.Fatalf("installing %s: %s", info.ID, j.Error)
 		}
-		// The licence box of the Settings tab, ticked for every game: a game
-		// whose adapter doesn't offer its licence through game.Licensed
+		// The license box of the Settings tab, ticked for every game: a game
+		// whose adapter doesn't offer its license through game.Licensed
 		// (Minecraft's doesn't yet) gets no agreement from Add a game, and
 		// its server won't start without one. Other adapters ignore it.
-		wantOK(t, "the licence of "+added.ID, ts.call("POST", path(added.ID, "/settings"), `{"eula":true}`))
+		wantOK(t, "the license of "+added.ID, ts.call("POST", path(added.ID, "/settings"), `{"eula":true}`))
 		return added.ID
 	}
 
@@ -274,7 +274,7 @@ func TestRecordDevFixtures(t *testing.T) {
 	// next, so polling it doesn't show the same lines again.
 	//
 	// Out of fake mode from here on, so the catalog says what this computer
-	// really runs, and Add a game shows the games it can't run greyed out
+	// really runs, and Add a game shows the games it can't run grayed out
 	// with their reasons ("Needs Windows"), as on the Mac Pro; the games
 	// added above keep running as stand-ins.
 	t.Setenv("EGS_DEV_FAKE_SERVERS", "")

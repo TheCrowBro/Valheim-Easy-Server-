@@ -53,7 +53,7 @@ type Event struct {
 
 // Valheim writes some of what a connecting player sends into its log: their
 // game's version string (before it checks the password) and their
-// character's name. So each message is recognised by how it starts, never by
+// character's name. So each message is recognized by how it starts, never by
 // text it merely contains, and the messages that carry a player's text are
 // read first and only as themselves.
 var (

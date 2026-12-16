@@ -133,12 +133,12 @@ async function start(gid, files) {
       up.sent = sent;
       if (Date.now() - last > 150) { last = Date.now(); redraw(); }
     });
-    if (up.phase !== 'uploading') return; // cancelled
+    if (up.phase !== 'uploading') return; // canceled
     up.phase = 'scanning';
     redraw();
     up.cands = (await api(`${base(gid)}/uploads/${enc(up.id)}/scan`, { method: 'POST', body: {} })).candidates || [];
   } catch (e) {
-    if (up.phase === 'idle') return; // cancelled
+    if (up.phase === 'idle') return; // canceled
     return fail(gid, e.message);
   }
   for (const c of up.cands) {
@@ -274,7 +274,7 @@ function sendFiles(gid, up, files, onProgress) {
       else reject(new Error(resp.error || `Adding the files failed (${xhr.status}).`));
     };
     xhr.onerror = () => { up.xhr = null; reject(new Error('Copying the files was interrupted. Please try again.')); };
-    xhr.onabort = () => { up.xhr = null; reject(new Error('Cancelled.')); };
+    xhr.onabort = () => { up.xhr = null; reject(new Error('Canceled.')); };
     xhr.send(fd);
   });
 }

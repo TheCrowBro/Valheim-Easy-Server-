@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 	"time"
 
 	"valheim-easy-server/internal/config"
@@ -130,10 +131,14 @@ type serverRun struct {
 	autoStopped bool
 	autoReason  stopReason
 	autoMinutes int
-	memNow      uint64                // memory in use at the last sample, bytes (A)
-	cpuNow      float64               // CPU at the last sample, percent of the whole computer (A)
-	probeFails  int                   // probes that failed in a row once it was ready; 3 shows a warning (2.6) (M3)
-	mappings    []routerports.Mapping // router ports mapped for this run (6.5); onExit gives N the ended run to unmap them (N)
+	memNow      uint64  // memory in use at the last sample, bytes (A)
+	cpuNow      float64 // CPU at the last sample, percent of the whole computer (A)
+	probeFails  int     // probes that failed in a row once it was ready; 3 shows a warning (2.6) (M3)
+	// probing is held, without m.mu, while a probe runs, so the stop chain
+	// can wait for one in flight: the probe doesn't run once stopping is
+	// set (see doStop).
+	probing  sync.Mutex
+	mappings []routerports.Mapping // router ports mapped for this run (6.5); onExit gives N the ended run to unmap them (N)
 }
 
 // state is what the run's Monitor knows. A run without one (only made by

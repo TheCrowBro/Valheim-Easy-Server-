@@ -5,7 +5,7 @@
 // Main, called from the package's TestMain, notices that name when the
 // installer starts it and follows a small script instead of running the
 // tests. So the real installer code (starting the program, reading its
-// output, cancelling it) is what the tests exercise, on Windows too, where
+// output, canceling it) is what the tests exercise, on Windows too, where
 // a shell script can't stand in.
 //
 // A script is one instruction per line:

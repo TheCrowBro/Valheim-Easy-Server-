@@ -44,7 +44,7 @@ type Level string
 
 const (
 	Runs    Level = "yes"
-	CantRun Level = "no" // greyed out in Add a game with Info.NeedsText
+	CantRun Level = "no" // grayed out in Add a game with Info.NeedsText
 )
 
 // Presence is how the app knows who is playing. It decides whether a game

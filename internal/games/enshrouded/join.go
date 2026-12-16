@@ -13,7 +13,7 @@ import (
 // Enshrouded lists dedicated servers in its own Join menu once "Show
 // dedicated servers" is ticked in its filter, so friends find the server
 // by its name, or search the list by address (press T there and type
-// address:port). Steam's own server favourites are Keen's way for a server
+// address:port). Steam's own server favorites are Keen's way for a server
 // the list doesn't show. The address always has the port: the game asks
 // for the query port, whatever it is.
 //

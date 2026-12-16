@@ -103,10 +103,7 @@ func TestRealServer(t *testing.T) {
 		first := stat(t, world)
 
 		// The app's save line saves without stopping.
-		if err := s.Console(saveLine); err != nil {
-			t.Fatal(err)
-		}
-		s.WaitEvent("saved", "", time.Minute)
+		saveNow(t, s, time.Minute)
 		t.Logf("FACTS: after %q the world has a -wal: %v", saveLine, exists(world+"-wal"))
 
 		// "/stop" saves and ends it, folding the -wal into the world.
@@ -185,21 +182,19 @@ func TestRealServer(t *testing.T) {
 		}
 
 		// 2. The save line, as the app types it before it exits.
-		if err := s.Console(saveLine); err != nil {
-			t.Fatal(err)
-		}
-		if !waitCount(t, logPath, handling+"/autosavenow", 1, time.Minute) {
-			t.Fatalf("the save line %q didn't run within a minute", saveLine)
-		}
-		saved := s.WaitEvent("saved", "", 2*time.Minute)
+		saved := saveNow(t, s, 2*time.Minute)
 		t.Logf("FACTS: on %s the save line %q ran and the server said %q at %v", runtime.GOOS, saveLine, logLine(t, logPath, "World saved!"), saved.Time)
 
 		// 3. The same command ending in "\n" alone, as the app typed it
-		// before, and then the save line again.
+		// before, and then the save line again. The save above may have
+		// taken more than one try, so the counts go on from what the log
+		// has now.
+		saves := count(t, logPath, handling+"/autosavenow")
+		handled := count(t, logPath, handling)
 		if err := s.Console("/autosavenow"); err != nil {
 			t.Fatal(err)
 		}
-		bare := waitCount(t, logPath, handling+"/autosavenow", 2, 20*time.Second)
+		bare := waitCount(t, logPath, handling+"/autosavenow", saves+1, 20*time.Second)
 		if runtime.GOOS != "windows" {
 			t.Logf("FACTS: on %s \"/autosavenow\" ending \"\\n\" alone ran: %v", runtime.GOOS, bare)
 			if !bare {
@@ -209,7 +204,7 @@ func TestRealServer(t *testing.T) {
 			if err := s.Console(saveLine); err != nil {
 				t.Fatal(err)
 			}
-			after := waitCount(t, logPath, handling, 3, 20*time.Second)
+			after := waitCount(t, logPath, handling, handled+1, 20*time.Second)
 			t.Logf("FACTS: on Windows \"/autosavenow\" ending \"\\n\" alone ran: %v; the save line typed after it ran: %v", bare, after)
 			if bare || after {
 				t.Errorf("the Windows server ran a line ending in \"\\n\" alone (%v), or read its console after one (%v): FACTS.md says it doesn't, so fix it and endLine's comment", bare, after)
@@ -244,6 +239,56 @@ func spelling(line string) ([]byte, string) {
 		return b, "lost"
 	}
 	return b, "another code page"
+}
+
+// notReady is the server's answer to "/autosavenow" while it is still
+// busy loading: "Dedicated Server now running" comes while the spawn
+// chunks are still being made (the log's "0% (170 in queue)" lines, and
+// "Server overloaded" ticks after it), and a save asked for then is turned
+// down with "Server not ready to autosave now, try again." (Windows runs
+// 48740145278 and 47723747029, typed half a second after the online line).
+const notReady = "Server not ready to autosave now"
+
+// saveNow types the app's save line and waits for the world to be saved.
+// When the server answers that it isn't ready yet, it types the line
+// again a few seconds later, as the server asks, until within is over.
+// It returns the "saved" event.
+func saveNow(t *testing.T, s *gametest.Session, within time.Duration) game.Event {
+	t.Helper()
+	logPath := s.Plan().LogPath
+	const handled = "Handling Console Command /autosavenow"
+	end := time.Now().Add(within)
+	for try := 1; ; try++ {
+		refused := count(t, logPath, notReady)
+		ran := count(t, logPath, handled)
+		if err := s.Console(saveLine); err != nil {
+			t.Fatal(err)
+		}
+		if !waitCount(t, logPath, handled, ran+1, time.Minute) {
+			t.Fatalf("the save line %q didn't run within a minute", saveLine)
+		}
+		// Its answer: "World saved!" (the Monitor's "saved"), or not
+		// ready. The answer comes right after the command's line.
+		time.Sleep(2 * time.Second)
+		if count(t, logPath, notReady) == refused {
+			return s.WaitEvent("saved", "", max(time.Until(end), 30*time.Second))
+		}
+		if time.Now().Add(5 * time.Second).After(end) {
+			t.Fatalf("the server still said %q after %d tries over %v", notReady, try, within)
+		}
+		t.Logf("the server said %q to the save line (try %d), so it is typed again in 5 s", notReady, try)
+		time.Sleep(5 * time.Second)
+	}
+}
+
+// count is how many times the run's log holds sub.
+func count(t *testing.T, path, sub string) int {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Count(string(b), sub)
 }
 
 // waitCount waits until the run's log holds sub at least n times, and says

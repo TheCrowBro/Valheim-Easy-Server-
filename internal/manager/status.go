@@ -64,6 +64,10 @@ type Status struct {
 	SafeMode string        `json:"safeMode"` // why only the legacy game runs; "" normally
 	// CleanJokes: the daily post's jokes are kept family-friendly.
 	CleanJokes bool `json:"cleanJokes"`
+	// FirewallNotice: on a Mac, the panel reminds the owner to click Allow
+	// when macOS asks whether the app may accept incoming connections
+	// (after the first run and each update, until dismissed).
+	FirewallNotice bool `json:"firewallNotice"`
 }
 
 // PlayerView is a player in the dashboard list.

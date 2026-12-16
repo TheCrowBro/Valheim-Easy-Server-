@@ -932,6 +932,85 @@ func TestProbeStopsAnswering(t *testing.T) {
 	}
 }
 
+// No probe runs while a game stops, and one under way ends before the
+// first stop step is sent: Minecraft's RCON "list" arriving with "stop"
+// leaves the server never ending (real Mac runs 47346441819 and
+// 49132645369).
+func TestNoProbeWhileStopping(t *testing.T) {
+	oldStarting, oldReady := probeStarting, probeReady
+	probeStarting, probeReady = 20*time.Millisecond, 20*time.Millisecond
+	t.Cleanup(func() { probeStarting, probeReady = oldStarting, oldReady })
+	data := t.TempDir()
+	writeServers(t, data, demoEntry(t, "api"))
+	w := &stopWatch{}
+	env := startGames(t, data, fakeGames(t, "", watchedStopGame{demoGame{Game: demo.Game{ID: "api", API: true}}, w}))
+	m := env.m
+	startDemo(t, m, "api")
+	waitFor(t, "some probes", 10*time.Second, func() bool { return w.probes.Load() > 3 })
+	jobs := currentJobID(m)
+	if err := m.StopGame("api"); err != nil {
+		t.Fatal(err)
+	}
+	if j := waitInstJob(t, m, "api", jobs); j.Error != "" {
+		t.Fatalf("the stop: %+v", j)
+	}
+	if !w.stepSent.Load() {
+		t.Fatal("the first stop step wasn't sent")
+	}
+	if n := w.overlaps.Load(); n != 0 {
+		t.Errorf("%d probes ran while the game was stopping", n)
+	}
+}
+
+// stopWatch records the probes of a watchedStopGame and whether one ran
+// once its stop began.
+type stopWatch struct {
+	stopping, inProbe, stepSent atomic.Bool
+	probes, overlaps            atomic.Int32
+}
+
+// watchedStopGame is the demo game with an API whose probe is slow, and
+// whose stop chain starts with a step that only checks no probe is
+// running, then lets the game's own steps stop it.
+type watchedStopGame struct {
+	demoGame
+	w *stopWatch
+}
+
+func (g watchedStopGame) New(env game.Env) game.Server {
+	srv := g.demoGame.New(env)
+	return watchedStopServer{Server: srv, probe: srv.(game.Prober), w: g.w}
+}
+
+type watchedStopServer struct {
+	game.Server
+	probe game.Prober
+	w     *stopWatch
+}
+
+func (s watchedStopServer) Probe(ctx ctxT, rec game.Record) (game.ProbeResult, error) {
+	s.w.inProbe.Store(true)
+	defer s.w.inProbe.Store(false)
+	s.w.probes.Add(1)
+	if s.w.stopping.Load() {
+		s.w.overlaps.Add(1)
+	}
+	time.Sleep(50 * time.Millisecond)
+	return s.probe.Probe(ctx, rec)
+}
+
+func (s watchedStopServer) Stop(rec game.Record) []game.StopStep {
+	s.w.stopping.Store(true)
+	first := game.StopStep{Kind: "call", Call: func(ctxT) error {
+		if s.w.inProbe.Load() {
+			s.w.overlaps.Add(1)
+		}
+		s.w.stepSent.Store(true)
+		return game.ErrNoConsole
+	}}
+	return append([]game.StopStep{first}, s.Server.Stop(rec)...)
+}
+
 // downProbeGame is the demo game with an API whose probe can be made to
 // stop answering, as when a game's API hangs while its server runs on.
 type downProbeGame struct {
@@ -1225,7 +1304,7 @@ func TestGameMethods(t *testing.T) {
 	if err := m.CreateWorldGame("demo", "Second", game.Values{"seed": "42", "difficulty": "hard"}, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.CreateWorldGame("demo", "Third", game.Values{"colour": "red"}, false); err == nil {
+	if err := m.CreateWorldGame("demo", "Third", game.Values{"color": "red"}, false); err == nil {
 		t.Fatal("a world with an unknown setting was made")
 	}
 	if err := m.SetWorldValuesGame("demo", "Second", game.Values{"difficulty": "easy"}); err != nil {

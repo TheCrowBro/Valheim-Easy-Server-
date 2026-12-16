@@ -353,7 +353,7 @@ func (m *monitor) find(name string) int {
 }
 
 // count is who's on: the log's names, or the query port's count when it
-// says more (a join line the app didn't recognise).
+// says more (a join line the app didn't recognize).
 func (m *monitor) count() {
 	m.state.Count = max(len(m.state.Players), m.probeCount)
 }

@@ -51,7 +51,7 @@ function eulaRow(game) {
     h('div', { class: 'check-mark' }, icon('more')),
     h('div', { class: 'grow' },
       h('div', { class: 'title' }, 'Accept the Minecraft EULA'),
-      h('div', { class: 'help' }, 'Minecraft’s server can’t start until you accept its licence. ',
+      h('div', { class: 'help' }, 'Minecraft’s server can’t start until you accept its license. ',
         h('a', { href: EULA_LINK, target: '_blank', rel: 'noopener noreferrer' }, 'Read it'), '.')),
     h('button', {
       class: 'btn btn-sm btn-primary', type: 'button',

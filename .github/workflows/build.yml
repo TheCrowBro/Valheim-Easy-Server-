@@ -287,6 +287,12 @@ jobs:
   mac:
     name: Tests and app (Mac)
     runs-on: macos-15-intel # an Intel Mac, like a 2013 Mac Pro
+    env:
+      # The app is signed by Apple and notarized once the owner has added
+      # the Apple secrets (docs/mac-signing.md). Until then, and on pull
+      # requests from forks, which get no secrets, it's built unsigned as
+      # before.
+      MAC_SIGNING: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
@@ -334,6 +340,52 @@ jobs:
               exit 1
             fi
           done
+      # The Developer ID certificate goes into a keychain of its own, which
+      # is deleted again below. The secrets are only ever in environment
+      # variables, never in the log.
+      - name: Sign the program (when the Apple secrets are set)
+        if: env.MAC_SIGNING == 'true'
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/egs-signing.keychain-db"
+          for name in MAC_CERT_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The secret $name is missing. Add all five Apple secrets (docs/mac-signing.md), or remove MAC_CERT_P12_BASE64 to build unsigned."
+              exit 1
+            fi
+          done
+          kc_password=$(openssl rand -hex 24)
+          echo "::add-mask::$kc_password"
+          security create-keychain -p "$kc_password" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$kc_password" "$KEYCHAIN"
+          p12="$RUNNER_TEMP/egs-certificate.p12"
+          printf '%s' "$MAC_CERT_P12_BASE64" | tr -d ' \r\n' | base64 -d > "$p12"
+          security import "$p12" -k "$KEYCHAIN" -f pkcs12 -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign > /dev/null
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_password" "$KEYCHAIN" > /dev/null
+          # Searched first, so codesign and notarytool find the certificate.
+          old_keychains=$(security list-keychains -d user | tr -d '"')
+          # shellcheck disable=SC2086 # one keychain path per word
+          security list-keychains -d user -s "$KEYCHAIN" $old_keychains
+          identity=$(security find-identity -v -p codesigning "$KEYCHAIN" | awk '/"Developer ID Application: / {print $2; exit}')
+          if [ -z "$identity" ]; then
+            echo "::error::MAC_CERT_P12_BASE64 holds no Developer ID Application certificate with its private key (docs/mac-signing.md, step 2)."
+            exit 1
+          fi
+          echo "MAC_IDENTITY=$identity" >> "$GITHUB_ENV"
+          # The bare program is signed as the app is (the same certificate and
+          # identifier), for copies that update just their program.
+          codesign --force --sign "$identity" --keychain "$KEYCHAIN" --identifier com.thecrowbro.valheimeasyserver \
+            --options runtime --timestamp ValheimEasyServer-mac
+          codesign --verify --strict --verbose=2 ValheimEasyServer-mac
+          codesign --display --verbose=2 ValheimEasyServer-mac
       - name: Make the Mac app
         run: |
           set -euo pipefail
@@ -352,9 +404,68 @@ jobs:
           iconutil -c icns "$iconset" -o "$app/Contents/Resources/AppIcon.icns"
           cp internal/mods/dist/UnityDoorstop-LICENSE.txt "$app/Contents/Resources/"
           cp docs/READ-ME-FIRST-Mac.txt "$folder/READ-ME-FIRST.txt"
-          ditto -c -k --keepParent "$folder" dist-mac/ValheimEasyServer-mac.zip
+      # Installed apps update by replacing the whole app with the one in the
+      # zip (internal/selfupdate/macapp.go), so the app stays as Apple
+      # signed it. Apple notarizes the app and the bare program together,
+      # and the app carries Apple's ticket (stapled), so it opens offline too.
+      - name: Sign the Mac app and have Apple notarize it (when the Apple secrets are set)
+        if: env.MAC_SIGNING == 'true'
+        timeout-minutes: 45
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/egs-signing.keychain-db"
+          app="dist-mac/Valheim Easy Server/Valheim Easy Server.app"
+          # Go programs need no entitlements: the hardened runtime alone.
+          codesign --force --sign "$MAC_IDENTITY" --keychain "$KEYCHAIN" --options runtime --timestamp "$app"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          work="$RUNNER_TEMP/notarize"
+          rm -rf "$work"
+          mkdir -p "$work/Easy Game Server"
+          ditto "$app" "$work/Easy Game Server/Valheim Easy Server.app"
+          cp ValheimEasyServer-mac "$work/Easy Game Server/"
+          ditto -c -k --keepParent "$work/Easy Game Server" "$work/submit.zip"
+          xcrun notarytool submit "$work/submit.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait --timeout 40m --output-format json > "$work/result.json" || true
+          status=$(jq -r '.status // "no answer"' "$work/result.json" 2>/dev/null || echo "no answer")
+          id=$(jq -r '.id // ""' "$work/result.json" 2>/dev/null || true)
+          echo "Apple's notarization: $status (submission $id)"
+          if [ "$status" != "Accepted" ]; then
+            if [ -n "$id" ]; then
+              xcrun notarytool log "$id" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" || true
+            fi
+            echo "::error::Apple didn't notarize the Mac app ($status). Its log is above."
+            exit 1
+          fi
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          spctl --assess --type execute -vv "$app"
+      - name: Zip the Mac app
+        run: |
+          set -euo pipefail
+          ditto -c -k --keepParent "dist-mac/Valheim Easy Server" dist-mac/ValheimEasyServer-mac.zip
           cp ValheimEasyServer-mac dist-mac/
-          ls -la dist-mac "$app/Contents/MacOS"
+          ls -la dist-mac "dist-mac/Valheim Easy Server/Valheim Easy Server.app/Contents/MacOS"
+      - name: Check the zipped app as a downloaded copy (when signed)
+        if: env.MAC_SIGNING == 'true'
+        run: |
+          set -euo pipefail
+          check="$RUNNER_TEMP/zip-check"
+          rm -rf "$check"
+          mkdir -p "$check"
+          ditto -x -k dist-mac/ValheimEasyServer-mac.zip "$check"
+          app="$check/Valheim Easy Server/Valheim Easy Server.app"
+          codesign --verify --strict --deep --verbose=2 "$app"
+          spctl --assess --type execute -vv "$app"
+          xcrun stapler validate "$app"
+          codesign --verify --strict --verbose=2 dist-mac/ValheimEasyServer-mac
+      - name: Delete the signing keychain
+        if: always() && env.MAC_SIGNING == 'true'
+        run: security delete-keychain "$RUNNER_TEMP/egs-signing.keychain-db" 2>/dev/null || true
       - name: Smoke test the Mac app (opened from Finder, it carries on in the background)
         run: |
           set -euo pipefail
@@ -450,11 +561,13 @@ jobs:
       #     "preview" (all ten new games) as well as Valheim, including the
       #     manager-level Minecraft cell (minecraft-manager). One game's
       #     failing cell fails the whole run, and no release follows;
-      #  3. Satisfactory's cell is on demand (a 15.5 GB download), which
-      #     "all" leaves out. This gate does not ask for it, so the lead
-      #     starts the run with the big games ticked, too, when Satisfactory
-      #     is among the games to ship (its run title then ends with "and
-      #     the big ones", which is still a run of all games below);
+      #  3. a game whose realserver.json says "onDemand" (none at the
+      #     moment; Satisfactory was until its 15.5 GB download was found
+      #     to fit the Windows runner) is left out of "all". This gate does
+      #     not ask for it, so the lead starts the run with the big games
+      #     ticked, too, when such a game is among the games to ship (its
+      #     run title then ends with "and the big ones", which is still a
+      #     run of all games below);
       #  4. the upgrade steps in the windows and mac jobs above run on this
       #     push as for every build, and the lead starts this workflow by
       #     hand once with the extra releases named (R2, R1 and bed004b's
@@ -521,6 +634,7 @@ jobs:
           cp dist/ValheimEasyServer.exe dist-mac/ValheimEasyServer-mac.zip dist-mac/ValheimEasyServer-mac .
           sha256sum ValheimEasyServer.exe > ValheimEasyServer.exe.sha256
           sha256sum ValheimEasyServer-mac > ValheimEasyServer-mac.sha256
+          sha256sum ValheimEasyServer-mac.zip > ValheimEasyServer-mac.zip.sha256
           # The notes are the commit message without its trailers; the app
           # shows their first line as what changed.
           { printf '%s\n' "$MESSAGE" | sed '/^Co-Authored-By:/d; /^Claude-Session:/d'; echo; echo "SHA-256 of ValheimEasyServer.exe: $(cut -d' ' -f1 ValheimEasyServer.exe.sha256)"; echo; echo "SHA-256 of ValheimEasyServer-mac (the Mac app's program): $(cut -d' ' -f1 ValheimEasyServer-mac.sha256)"; } > notes.md
@@ -534,7 +648,7 @@ jobs:
           SHA: ${{ github.sha }}
         run: |
           tag="build-$RUN_NUMBER"
-          files="ValheimEasyServer-windows.zip ValheimEasyServer.exe ValheimEasyServer.exe.sha256 ValheimEasyServer-mac.zip ValheimEasyServer-mac ValheimEasyServer-mac.sha256"
+          files="ValheimEasyServer-windows.zip ValheimEasyServer.exe ValheimEasyServer.exe.sha256 ValheimEasyServer-mac.zip ValheimEasyServer-mac ValheimEasyServer-mac.sha256 ValheimEasyServer-mac.zip.sha256"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             gh release upload "$tag" $files --repo "$GITHUB_REPOSITORY" --clobber # a re-run
           else
@@ -545,4 +659,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" ValheimEasyServer-windows.zip ValheimEasyServer.exe ValheimEasyServer.exe.sha256 ValheimEasyServer-mac.zip ValheimEasyServer-mac ValheimEasyServer-mac.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: gh release create "$TAG" ValheimEasyServer-windows.zip ValheimEasyServer.exe ValheimEasyServer.exe.sha256 ValheimEasyServer-mac.zip ValheimEasyServer-mac ValheimEasyServer-mac.sha256 ValheimEasyServer-mac.zip.sha256 --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

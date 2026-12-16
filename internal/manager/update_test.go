@@ -15,14 +15,16 @@ import (
 	"testing"
 	"time"
 
+	"valheim-easy-server/internal/game"
 	"valheim-easy-server/internal/selfupdate"
 	"valheim-easy-server/internal/worlds"
 )
 
-func TestAppUpdates(t *testing.T) {
-	program := selfupdate.ProgramHeader + " build 5"
+// fakeReleases is GitHub with build 5 of the app on it; program is that
+// build's file.
+func fakeReleases(t *testing.T) (srv *httptest.Server, program string) {
+	program = selfupdate.ProgramHeader + " build 5"
 	h := sha256.Sum256([]byte(program))
-	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/repos/" + selfupdate.Repo:
@@ -43,8 +45,13 @@ func TestAppUpdates(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 
+	return srv, program
+}
+
+func TestAppUpdates(t *testing.T) {
+	srv, program := fakeReleases(t)
 	env := &testEnv{data: t.TempDir()}
 	m := newTestManager(t, env.data, env)
 	if err := m.CheckForUpdate(false); err == nil {
@@ -237,4 +244,148 @@ func readRecord(t *testing.T, data string) updateRecord {
 		t.Fatalf("update.json: %v %s", err, b)
 	}
 	return rec
+}
+
+// stubWorlds is one world and its backups, for ensureRecentBackup.
+type stubWorlds struct {
+	game.Worlds
+	world  worlds.World
+	err    error // from Backup
+	backed int
+}
+
+func (s *stubWorlds) Get(string) (worlds.World, error) { return s.world, nil }
+func (s *stubWorlds) Backup(string, string) (worlds.Backup, error) {
+	if s.err != nil {
+		return worlds.Backup{}, s.err
+	}
+	s.backed++
+	return worlds.Backup{}, nil
+}
+
+// Before the app updates while a game runs, its world has a backup from
+// the last hour or from after its last save, or one is made.
+func TestEnsureRecentBackup(t *testing.T) {
+	now := time.Date(2026, 12, 16, 20, 0, 0, 0, time.Local)
+	ago := func(d time.Duration) time.Time { return now.Add(-d) }
+	for _, c := range []struct {
+		name     string
+		world    worlds.World
+		lastSave time.Time
+		backup   bool
+	}{
+		{"no backup at all", worlds.World{Modified: ago(3 * time.Hour)}, time.Time{}, true},
+		{"a backup from 10 minutes ago", worlds.World{Modified: ago(time.Minute), Backups: []worlds.Backup{{Time: ago(10 * time.Minute)}}}, ago(time.Minute), false},
+		{"an old backup, saved since", worlds.World{Modified: ago(time.Hour), Backups: []worlds.Backup{{Time: ago(3 * time.Hour)}}}, ago(5 * time.Minute), true},
+		{"an old backup, not saved since", worlds.World{Modified: ago(4 * time.Hour), Backups: []worlds.Backup{{Time: ago(3 * time.Hour)}}}, time.Time{}, false},
+		{"a world never saved", worlds.World{NeverSaved: true}, time.Time{}, false},
+	} {
+		w := &stubWorlds{world: c.world}
+		made, err := ensureRecentBackup(w, "Midgard", c.lastSave, now)
+		if err != nil || made != c.backup || w.backed != map[bool]int{true: 1}[c.backup] {
+			t.Errorf("%s: made %v (%d backups), %v; want %v", c.name, made, w.backed, err, c.backup)
+		}
+	}
+	w := &stubWorlds{world: worlds.World{Modified: ago(time.Minute)}, err: errors.New("the disk is full")}
+	if _, err := ensureRecentBackup(w, "Midgard", time.Time{}, now); err == nil {
+		t.Error("a backup that failed wasn't reported")
+	}
+}
+
+// An update while a game runs makes a backup of its world first, and is put
+// off, saying why, when that backup can't be made.
+func TestUpdateBacksUpRunningWorld(t *testing.T) {
+	srv, program := fakeReleases(t)
+	exe := filepath.Join(t.TempDir(), selfupdate.ExeName)
+	os.WriteFile(exe, []byte(selfupdate.ProgramHeader+" build 4"), 0o755)
+	relaunched := make(chan struct{}, 1)
+	// Set before the app starts: its update loop reads these.
+	env := setup(t, func(o *Options) {
+		o.AppExe, o.AppBuild, o.AppVersion = exe, 4, "build-4"
+		o.Updater = &selfupdate.Updater{API: srv.URL}
+		o.Relaunch = func() { relaunched <- struct{}{} }
+	})
+	m := env.m
+	install(t, m)
+
+	if err := m.StartServer(); err != nil {
+		t.Fatal(err)
+	}
+	if job := waitJob(t, m, currentJobID(m)); job.Error != "" {
+		t.Fatalf("start: %s", job.Error)
+	}
+	world := m.Settings().World
+
+	// The backup can't be written: no update, and the owner is told why.
+	backups := m.Paths().Backups
+	os.RemoveAll(backups)
+	os.WriteFile(backups, []byte("in the way"), 0o644)
+	if err := m.CheckForUpdate(true); err == nil {
+		t.Fatal("updated without a backup")
+	}
+	if b, _ := os.ReadFile(exe); string(b) != selfupdate.ProgramHeader+" build 4" || m.Status().App.Updating {
+		t.Fatalf("the update went ahead: %+v", m.Status().App)
+	}
+	if !hasText(m, "warning", "The app wasn't updated to build 5 because a backup of the Valheim world") {
+		t.Fatal("no activity about the update being put off")
+	}
+
+	// Once it can, the backup is made and the update goes ahead.
+	os.Remove(backups)
+	if err := m.CheckForUpdate(true); err != nil {
+		t.Fatal(err)
+	}
+	waitRelaunch(t, relaunched)
+	if b, _ := os.ReadFile(exe); string(b) != program {
+		t.Fatalf("program = %q", b)
+	}
+	if !hasText(m, "backup", fmt.Sprintf("A backup of %q was made before updating the app.", world)) {
+		t.Fatal("no activity about the backup")
+	}
+	w, err := m.legacy().srv.Worlds().Get(world)
+	if err != nil || len(w.Backups) == 0 || w.Backups[0].Label != "Automatic copy before an update" {
+		t.Fatalf("backups of %q: %+v %v", world, w.Backups, err)
+	}
+}
+
+// On a Mac the panel reminds the owner to let the app accept incoming
+// connections after the first run and after each update, until it is
+// dismissed for that build; elsewhere it never does.
+func TestFirewallNotice(t *testing.T) {
+	asks := macFirewallAsks
+	t.Cleanup(func() { macFirewallAsks = asks })
+	build := func(n int) func(*Options) { return func(o *Options) { o.AppBuild = n } }
+	env := setup(t, build(7))
+	m := env.m
+
+	macFirewallAsks = false
+	if m.Status().FirewallNotice {
+		t.Fatal("shown on a computer that isn't a Mac")
+	}
+	macFirewallAsks = true
+	if !m.Status().FirewallNotice {
+		t.Fatal("not shown after the first run")
+	}
+	if err := m.UpdateAppSettings(AppSettingsChange{DismissFirewallNotice: true}); err != nil {
+		t.Fatal(err)
+	}
+	if m.Status().FirewallNotice {
+		t.Fatal("still shown once dismissed")
+	}
+	m.Close()
+
+	// Dismissed for build 7 in servers.json: not back when the app opens
+	// again, but back after an update.
+	m = newTestManager(t, env.data, env, build(7))
+	m.Start()
+	if m.Status().FirewallNotice {
+		t.Error("back after the app opened again")
+	}
+	m.Close()
+	m = newTestManager(t, env.data, env, build(8))
+	m.Start()
+	env.m = m
+	if !m.Status().FirewallNotice {
+		t.Error("not shown after an update")
+	}
 }

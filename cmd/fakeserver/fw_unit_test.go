@@ -108,7 +108,7 @@ func TestLoadConfig(t *testing.T) {
 }
 
 // TestChoose: fakeserver.json's game wins; otherwise exactly one
-// personality must recognise the command line.
+// personality must recognize the command line.
 func TestChoose(t *testing.T) {
 	saved := personalities
 	defer func() { personalities = saved }()

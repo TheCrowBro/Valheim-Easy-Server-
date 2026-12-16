@@ -48,7 +48,7 @@ const (
 // RunElevatedWait runs exe as an administrator and waits for it, returning
 // its exit code. Windows shows its admin permission prompt on the screen,
 // and this waits for that answer as well; a "no" is an error. The program
-// runs hidden (installers are given their silent arguments). A cancelled
+// runs hidden (installers are given their silent arguments). A canceled
 // ctx stops the wait (-1 and ctx's error), but not the program: an
 // installer cut off halfway could leave things broken.
 func RunElevatedWait(ctx context.Context, exe string, args []string) (int, error) {

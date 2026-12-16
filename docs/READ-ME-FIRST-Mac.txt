@@ -19,7 +19,7 @@ servers, so tell the owner if anything looks wrong.
 
 The other games' servers only exist for Windows (Vintage Story, Project
 Zomboid, Enshrouded, Core Keeper, Palworld, Satisfactory and Windrose). They
-are listed under "+ Add a game", greyed out, with "Needs Windows". Minecraft
+are listed under "+ Add a game", grayed out, with "Needs Windows". Minecraft
 shows "Needs Windows" too on a Mac whose macOS can't run the Java the newest
 Minecraft needs.
 
@@ -71,7 +71,10 @@ Each game's Home page lists what's left to set up. On a Mac:
     (through the KVM if you are away). Until you do, the Mac blocks
     /cmnd sleep and the wake signals from Discord. If you clicked Deny,
     go to System Settings > Network > Firewall > Options and set the app
-    to Allow incoming connections.
+    to Allow incoming connections. The control panel reminds you after
+    the first start and after each update, until you click Dismiss.
+    When /cmnd sleep gets "No answer from the server computer" in
+    Discord, this is the first thing to check.
   - Router ports for friends outside your home. The app opens them by
     itself where the router allows it (UPnP, NAT-PMP or PCP) and says
     whether it worked. If not, the game's Home page shows the steps for

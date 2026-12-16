@@ -73,6 +73,7 @@ func Conformance(t *testing.T, g game.Game, o Options) {
 		online = max(online, plan.ReadyWait+5*time.Minute) // as the manager waits (spec 4.3)
 	}
 	s.WaitEvent("online", "", online)
+	onlineAt := time.Now()
 	if !s.State().Ready {
 		t.Errorf("after the online event, State().Ready is false")
 	}
@@ -131,6 +132,10 @@ func Conformance(t *testing.T, g game.Game, o Options) {
 	before, beforeErr := wl.Get(world)
 	if beforeErr != nil {
 		t.Errorf("Worlds().Get(%q) while it runs: %v", world, beforeErr)
+	}
+	if left := o.NewWorldSettles - time.Since(onlineAt); left > 0 {
+		t.Logf("gametest: waiting %v more before the stop, so the new world has been up %v (NewWorldSettles)", left.Round(time.Second), o.NewWorldSettles)
+		time.Sleep(left)
 	}
 	if last := s.Stop(); last.IsZero() {
 		t.Log("gametest: the Monitor never saw the world saved (State().LastSave is zero)")

@@ -266,6 +266,15 @@ func lifeStartOnline(t *testing.T, m *Manager, inst *instance) {
 		t.Fatal(err)
 	}
 	waitFor(t, inst.id+" online", 2*time.Minute, func() bool { return lifeOnline(m, inst) })
+	// The start job ends a moment after the game shows as online, and a
+	// job asked for before then (going to sleep, a stop) is refused as
+	// "starting the server is still in progress" (TestHiddenLegacyNeverStarted
+	// failed so once), so wait for it too.
+	waitFor(t, inst.id+"'s start job to end", time.Minute, func() bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		return !running(inst.job)
+	})
 }
 
 // lastExit is the instance's last exit, once it has stopped.

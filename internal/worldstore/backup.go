@@ -75,6 +75,8 @@ func backupLabel(reason string) string {
 		return "Copy kept when the world was deleted"
 	case "before-rename":
 		return "Automatic copy before renaming"
+	case "before-update":
+		return "Automatic copy before an update"
 	case "removed":
 		return "Copy kept when the game was removed"
 	}

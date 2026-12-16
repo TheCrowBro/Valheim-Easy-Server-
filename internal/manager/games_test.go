@@ -66,7 +66,13 @@ func TestAutoStoppedExitSaysWhy(t *testing.T) {
 	if err := m.StartServer(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "server online", 20*time.Second, func() bool { return m.Status().State == StateOnline })
+	// The start job ends a moment after the server shows as online (it
+	// still wraps up), and a quiet stop asked for before then is refused
+	// as "starting the server is still in progress" (Mac run 48004879142),
+	// so wait for the job itself, as auto-stop only ever runs long after.
+	if job := waitJob(t, m, currentJobID(m)); job.Error != "" || m.Status().State != StateOnline {
+		t.Fatalf("the start: %+v, state %s", job, m.Status().State)
+	}
 
 	// What A's autoStopGame does: mark the run, then stop it as a quiet job.
 	m.mu.Lock()

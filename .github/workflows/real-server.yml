@@ -10,8 +10,11 @@ name: Real game servers
 #   {"os": ["windows-latest", "macos-15-intel"], "onDemand": false,
 #    "timeoutMinutes": 60, "package": "./internal/games/minecraft/",
 #    "run": "TestRealServer", "setup": {"macos": ".github/scripts/x.sh"}}
-# "os" lists the runners; "onDemand" games (a big download, such as
-# Satisfactory) run only when "big" is ticked; "setup" names a script per
+# "os" lists the runners; "onDemand" games (a download too big for every
+# run; none at the moment) run only when "big" is ticked. Satisfactory's
+# 3.6 GB download (15.5 GB unpacked, on the runner's D: drive with about
+# 147 GB free; the public repository's Windows runner has 16 GB of memory
+# for its 8 GB server) runs with the rest. "setup" names a script per
 # system (windows, macos, linux) that runs before the test. The plan job
 # reads every one of these files and builds the cells
 # (docs/dev/multigame/spec.md, 7.4).
@@ -49,7 +52,7 @@ on:
         required: true
         default: all
       big:
-        description: Also run the games checked only on demand (Satisfactory, about 15.5 GB)
+        description: Also run the games checked only on demand (a big download; none at the moment)
         type: boolean
         default: false
   push:
@@ -689,7 +692,7 @@ jobs:
         shell: bash
         run: df -h
       # Where the test keeps the servers it installs and runs: gametest
-      # honours EGS_TEST_DATA (internal/game/gametest/data.go), removing a
+      # honors EGS_TEST_DATA (internal/game/gametest/data.go), removing a
       # test's folder there when the test passes and keeping it when it
       # fails, so the step after the test can save the servers' logs.
       # Without it a test's data lived in its own temporary folder, which

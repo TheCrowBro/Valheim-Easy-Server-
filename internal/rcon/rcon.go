@@ -22,7 +22,7 @@
 // after 10 seconds, so a server that stops answering can't hold the caller
 // forever (pass a longer deadline for a slow command, such as a big world's
 // save). A call that runs out of time returns an error wrapping
-// context.DeadlineExceeded; one whose ctx is cancelled, context.Canceled.
+// context.DeadlineExceeded; one whose ctx is canceled, context.Canceled.
 package rcon
 
 import (
@@ -35,6 +35,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -319,6 +320,33 @@ func Exec(ctx context.Context, addr, password, cmd string) (string, error) {
 	return c.Exec(ctx, cmd)
 }
 
+// Refused reports whether err is the RCON port refusing the connection:
+// nothing listens there (yet). Windows reports it as WSAECONNREFUSED
+// (10061), which isn't the syscall.ECONNREFUSED Go makes up for Windows.
+func Refused(err error) bool {
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, syscall.Errno(10061))
+}
+
+// ExecOnceOpen is Exec for a server that may open its RCON port a little
+// after it says it's ready (Minecraft starts its RCON listener after its
+// "Done" line): while the connection is refused, it tries again every half
+// second, for up to open. ctx bounds all of it, so give it open on top of
+// the command's own time.
+func ExecOnceOpen(ctx context.Context, addr, password, cmd string, open time.Duration) (string, error) {
+	until := time.Now().Add(open)
+	for {
+		reply, err := Exec(ctx, addr, password, cmd)
+		if err == nil || !Refused(err) || time.Now().After(until) {
+			return reply, err
+		}
+		select {
+		case <-ctx.Done():
+			return reply, err
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
 // newID gives the next request id. Ids stay positive: -1 is the server's
 // "refused", and 0 is what some servers put on packets they send unasked.
 func (c *Client) newID() int32 {
@@ -406,7 +434,7 @@ func withDefault(ctx context.Context) (context.Context, context.CancelFunc) {
 }
 
 // interrupt makes ctx's end wake a read or write on conn that is waiting,
-// by moving the connection's deadline into the past (a cancelled ctx has
+// by moving the connection's deadline into the past (a canceled ctx has
 // no deadline of its own to wake it). The function it returns unhooks that
 // and, if ctx has already ended, waits until the move is done, so it can't
 // land on a later call's deadlines.

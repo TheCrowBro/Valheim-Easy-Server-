@@ -222,6 +222,14 @@ const (
 	noSleepAsk = "😴 Asking the server computer to go to sleep. The games on it save and stop first. If someone is still playing, the app says so in that game's channel and stays awake."
 )
 
+// What a /cmnd sleep reply becomes once the server computer answers, or
+// doesn't.
+const (
+	sleepGoingText = "💤 The server computer heard you and is going to sleep. The games save and stop first. /cmnd wake brings it back."
+	sleepBusyText  = "🙅 The server computer heard you, but someone is still playing, so it stays awake. The game's channel says who."
+	noSleepAnswer  = "⚠️ No answer from the server computer. It may be asleep or off already. If it's on, its firewall may be blocking the app: on a Mac, open System Settings → Network → Firewall → Options and allow the app; on Windows, use Allow through Windows Firewall in the app."
+)
+
 func wrongChannelWakeText(c slash) string {
 	return fmt.Sprintf("🔒 /%s works in the channels the game servers post in.", c.Command)
 }

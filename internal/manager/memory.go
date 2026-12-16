@@ -151,13 +151,13 @@ func (m *Manager) memoryInStartJob(ctx context.Context, j *jobCtl, inst *instanc
 	j.step(fmt.Sprintf("Stopping %s to make room for %s…", other.short(), inst.short()), -1)
 	err = m.doStop(ctx, j, other)
 	if ctx.Err() != nil {
-		return errCancelled
+		return errCanceled
 	}
 	if err == nil {
 		select {
 		case <-run.done: // doStop returns once it has exited; this is only to be sure
 		case <-ctx.Done():
-			return errCancelled
+			return errCanceled
 		}
 	}
 	if err != nil {

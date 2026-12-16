@@ -498,10 +498,10 @@ func TestDialTimeouts(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start = time.Now()
 	if _, err := Dial(ctx, addr, "pw"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Dial cancelled = %v; want Canceled", err)
+		t.Fatalf("Dial canceled = %v; want Canceled", err)
 	}
 	if d := time.Since(start); d > slack {
-		t.Errorf("Dial took %v to notice it was cancelled", d)
+		t.Errorf("Dial took %v to notice it was canceled", d)
 	}
 
 	if _, err := Dial(ctx, addr, "pw"); !errors.Is(err, context.Canceled) {
@@ -544,10 +544,10 @@ func TestExecTimeouts(t *testing.T) {
 	time.AfterFunc(100*time.Millisecond, cancel)
 	start = time.Now()
 	if _, err := c.Exec(ctx, "fast"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("Exec cancelled = %v; want Canceled", err)
+		t.Fatalf("Exec canceled = %v; want Canceled", err)
 	}
 	if d := time.Since(start); d > slack {
-		t.Errorf("Exec took %v to notice it was cancelled", d)
+		t.Errorf("Exec took %v to notice it was canceled", d)
 	}
 
 	ctx, cancel = context.WithTimeout(t.Context(), 200*time.Millisecond)
@@ -757,4 +757,68 @@ func FuzzDecode(f *testing.F) {
 			t.Fatalf("decode(%v) = %+v, %d", b, p, n)
 		}
 	})
+}
+
+// A refused connection is Refused; the server not being RCON isn't.
+func TestRefused(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	_, err = Exec(t.Context(), addr, "pw", "list")
+	if !Refused(err) {
+		t.Errorf("Exec with nothing listening = %v, which Refused doesn't call refused", err)
+	}
+	if Refused(ErrAuth) || Refused(nil) {
+		t.Error("Refused says yes to a refused password or no error")
+	}
+}
+
+// ExecOnceOpen waits for a port that opens a moment later (Minecraft's
+// RCON listener starts after its "Done" line), and gives up on one that
+// never opens once its time is over.
+func TestExecOnceOpen(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	ln.Close()
+	opened := make(chan *TestServer, 1)
+	go func() {
+		time.Sleep(1200 * time.Millisecond)
+		s, err := NewTestServer(addr, "pw", func(cmd string) string { return "ran " + cmd })
+		if err != nil {
+			t.Error(err)
+			opened <- nil
+			return
+		}
+		opened <- s
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second+slack)
+	defer cancel()
+	reply, err := ExecOnceOpen(ctx, addr, "pw", "stop", 10*time.Second)
+	if s := <-opened; s != nil {
+		defer s.Close()
+	}
+	if err != nil || reply != "ran stop" {
+		t.Errorf("ExecOnceOpen on a port that opens after 1.2 s = %q, %v", reply, err)
+	}
+
+	ln, err = net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	never := ln.Addr().String()
+	ln.Close()
+	start := time.Now()
+	_, err = ExecOnceOpen(t.Context(), never, "pw", "stop", time.Second)
+	if !Refused(err) {
+		t.Errorf("ExecOnceOpen on a port that never opens = %v, want the refusal", err)
+	}
+	if took := time.Since(start); took < time.Second || took > time.Second+slack {
+		t.Errorf("ExecOnceOpen gave up after %v, want about 1 s", took)
+	}
 }

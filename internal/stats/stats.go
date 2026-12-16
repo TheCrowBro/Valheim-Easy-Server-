@@ -1,5 +1,5 @@
 // Package stats keeps a history of CPU, GPU, memory and network usage and
-// summarises it by how many players were online at the time.
+// summarizes it by how many players were online at the time.
 package stats
 
 import (

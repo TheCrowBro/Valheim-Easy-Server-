@@ -308,6 +308,8 @@ func appBackupLabel(reason string) string {
 		return "Copy kept when the world was deleted"
 	case "before-rename":
 		return "Automatic copy before renaming"
+	case "before-update":
+		return "Automatic copy before an update"
 	}
 	return "Backup made in this app"
 }
@@ -569,7 +571,7 @@ var exportRetryDelay = 2 * time.Second
 // they are zipped, so tests can save the world at the worst moment.
 var zipping func()
 
-// fingerprint summarises files' names, sizes and times, to notice changes.
+// fingerprint summarizes files' names, sizes and times, to notice changes.
 func fingerprint(files map[string]string) string {
 	names := make([]string, 0, len(files))
 	for n := range files {

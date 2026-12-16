@@ -167,7 +167,7 @@ func (t Target) dial(ctx context.Context) (*conn, []byte, error) {
 		}
 		return nil, nil, fmt.Errorf("couldn’t reach the JetKVM at %s. Check its address (the JetKVM shows it on its little screen) and that it’s on the same network as this computer", t.Addr)
 	}
-	stop := context.AfterFunc(ctx, func() { nc.Close() }) // a cancelled request hangs up
+	stop := context.AfterFunc(ctx, func() { nc.Close() }) // a canceled request hangs up
 	nc.SetDeadline(time.Now().Add(15 * time.Second))
 	sc, chans, reqs, err := ssh.NewClientConn(nc, addr, cfg)
 	if err != nil {

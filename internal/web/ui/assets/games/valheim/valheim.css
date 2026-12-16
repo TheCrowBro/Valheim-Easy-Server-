@@ -3,7 +3,7 @@
    the tutorial, adding a world, the join code), copied as they were and
    put under .vh, the class the module's content carries. So they keep
    looking as they do today whatever the shell's stylesheet becomes, and
-   they never change anything of the shell's. The colours and sizes come
+   they never change anything of the shell's. The colors and sizes come
    from the shell's variables (app.css :root). */
 
 /* join card */

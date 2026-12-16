@@ -71,7 +71,7 @@ func readCopy(path string) copyRead {
 	return copyRead{raw: raw, file: f, status: st, err: err}
 }
 
-// parse checks the schema number first, so a newer file is recognised
+// parse checks the schema number first, so a newer file is recognized
 // even when its fields no longer fit this build's types, and reports
 // anything this build can't read as Damaged.
 func parse(raw []byte) (File, Status, error) {
@@ -370,4 +370,26 @@ func scanGames(dataDir, legacyID string, isGame func(id string) bool) (found []s
 		}
 	}
 	return found, true
+}
+
+// Rewrite changes one copy of the list (servers.json or its backup) in
+// place, without keeping a backup, when it reads OK and change says it
+// changed something. It is for taking secrets out of the copies (they
+// move to the computer's secret store), which changes nothing the list
+// means, so the backup needn't keep the version before.
+func Rewrite(path string, change func(*File) bool) error {
+	writeMu.Lock()
+	defer writeMu.Unlock()
+	cur := readCopy(path)
+	if cur.status != OK || !change(&cur.file) {
+		return nil
+	}
+	data, err := encode(cur.file)
+	if err != nil {
+		return err
+	}
+	if bytes.Equal(data, cur.raw) {
+		return nil
+	}
+	return write(path, data)
 }

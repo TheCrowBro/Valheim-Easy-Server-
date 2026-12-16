@@ -276,10 +276,12 @@ func TestProgramIdentityUnchanged(t *testing.T) {
 // releaseFiles are the files every release has, in the order build.yml
 // lists them. Installed copies update only from a build-N release that has
 // their program and its checksum (selfupdate.Latest), and the README sends
-// people to the zips.
+// people to the zips. A Mac app updates itself from the Mac zip and its
+// checksum when the release has them (selfupdate/macapp.go).
 var releaseFiles = []string{
 	"ValheimEasyServer-windows.zip", "ValheimEasyServer.exe", "ValheimEasyServer.exe.sha256",
 	"ValheimEasyServer-mac.zip", "ValheimEasyServer-mac", "ValheimEasyServer-mac.sha256",
+	"ValheimEasyServer-mac.zip.sha256",
 }
 
 // releaseJob is build.yml's release job: from its "  release:" line to the
@@ -320,6 +322,7 @@ func releaseJobProblems(wf string) []string {
 		// Each checksum file is the sum of its own program.
 		"sha256sum ValheimEasyServer.exe > ValheimEasyServer.exe.sha256",
 		"sha256sum ValheimEasyServer-mac > ValheimEasyServer-mac.sha256",
+		"sha256sum ValheimEasyServer-mac.zip > ValheimEasyServer-mac.zip.sha256",
 	} {
 		if !lines[l] {
 			out = append(out, "the release job has no line "+l)

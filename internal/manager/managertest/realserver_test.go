@@ -6,7 +6,7 @@ package managertest
 // manager-level real checks (Valheim's is internal/manager's), run by
 // real-server.yml on Windows and the Intel Mac (realserver.json in this
 // folder). It does what the owner does in the panel: Add a game with the
-// licence accepted, install (Mojang's server and the Java it needs are
+// license accepted, install (Mojang's server and the Java it needs are
 // downloaded), start, stop, start again, remove.
 //
 //	go test -tags realserver -run TestRealServer -v -count=1 -timeout 60m ./internal/manager/managertest/

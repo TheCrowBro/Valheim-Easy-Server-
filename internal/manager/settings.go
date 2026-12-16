@@ -71,7 +71,7 @@ func (m *Manager) UpdateSettings(in config.Settings) error {
 
 // saveSettingsLocked writes settings and updates derived paths.
 func (m *Manager) saveSettingsLocked(s config.Settings) error {
-	if err := config.Save(m.paths.Settings, s); err != nil {
+	if err := config.Save(m.paths.Settings, m.hideSettings(s)); err != nil {
 		return fmt.Errorf("couldn't save settings: %w", err)
 	}
 	m.settings = s

@@ -151,5 +151,11 @@ func (m *Manager) checkGameFirewall(inst *instance) bool {
 	return ready
 }
 
+// macFirewallAsks says whether the system asks the owner, after the app's
+// first run and after each update, to let the app accept incoming
+// connections (macOS does): the panel then shows a reminder to click Allow
+// (Status.FirewallNotice) until it is dismissed for that build. Tests set it.
+var macFirewallAsks = runtime.GOOS == "darwin"
+
 // gameFirewallReady is platform.GameFirewallReady; tests replace it.
 var gameFirewallReady = platform.GameFirewallReady

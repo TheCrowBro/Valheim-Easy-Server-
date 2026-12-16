@@ -720,7 +720,7 @@ func (m *Manager) checkIdle(now time.Time) {
 // History returns usage samples taken after since.
 func (m *Manager) History(since time.Time) []stats.Sample { return m.history.Since(since) }
 
-// ByPlayers summarises usage by the number of players online.
+// ByPlayers summarizes usage by the number of players online.
 func (m *Manager) ByPlayers() stats.Summary { return m.byPlayers.Summary() }
 
 // ResetStats clears the usage-by-players summary.
@@ -803,7 +803,7 @@ func (m *Manager) HistoryGame(id string, since time.Time) ([]stats.Sample, error
 	return []stats.Sample{}, nil
 }
 
-// ByPlayersGame summarises a game's usage by the number of players on.
+// ByPlayersGame summarizes a game's usage by the number of players on.
 func (m *Manager) ByPlayersGame(id string) (stats.Summary, error) {
 	inst, err := m.instanceByID(id)
 	if err != nil {

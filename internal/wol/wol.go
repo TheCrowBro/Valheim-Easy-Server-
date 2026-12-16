@@ -1,4 +1,4 @@
-// Package wol makes, sends and recognises Wake-on-LAN "magic packets": six
+// Package wol makes, sends and recognizes Wake-on-LAN "magic packets": six
 // 0xFF bytes, then the network adapter's address 16 times.
 package wol
 

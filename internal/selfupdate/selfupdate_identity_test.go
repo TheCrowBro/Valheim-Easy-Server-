@@ -22,6 +22,7 @@ func TestIdentity(t *testing.T) {
 	for _, c := range []struct{ what, got, want string }{
 		{"Windows program", windowsExe, "ValheimEasyServer.exe"},
 		{"Mac program", macExe, "ValheimEasyServer-mac"},
+		{"Mac app", macZip, "ValheimEasyServer-mac.zip"},
 		{"checksum file ending", sumSuffix, ".sha256"},
 		{"release tag", reBuild.String(), `^build-(\d{1,9})$`},
 		{"downloads", (&Updater{}).downloads(Repo), "https://github.com/TheCrowBro/Valheim-Easy-Server-/releases/download/"},

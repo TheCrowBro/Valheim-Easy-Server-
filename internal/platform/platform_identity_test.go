@@ -59,6 +59,6 @@ netsh $fw add rule "name=Valheim Easy Server - wake signal (385b1b89)" dir=in ac
 	// The login item macOS keeps is named by the label.
 	plist := launchAgentPlist(launchLabel, "/Applications/Valheim Easy Server.app/Contents/MacOS/ValheimEasyServer", []string{"--background"})
 	if !strings.Contains(plist, "<key>Label</key>\n\t<string>com.thecrowbro.valheimeasyserver</string>") {
-		t.Errorf("the login item isn't labelled com.thecrowbro.valheimeasyserver:\n%s", plist)
+		t.Errorf("the login item isn't labeled com.thecrowbro.valheimeasyserver:\n%s", plist)
 	}
 }

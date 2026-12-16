@@ -189,7 +189,7 @@ func TestMonitorDeaths(t *testing.T) {
 	}
 }
 
-// TestDeathMessages: every death message of 26.3 is recognised for a
+// TestDeathMessages: every death message of 26.3 is recognized for a
 // player who is on, and none for someone who isn't (a mob or a pet named
 // like a player); player chat never is.
 func TestDeathMessages(t *testing.T) {

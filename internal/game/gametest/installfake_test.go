@@ -100,7 +100,7 @@ func TestFakeInstall(t *testing.T) {
 }
 
 // TestFakeInstallDelay: the pretend download takes Fake.Delay, reporting
-// progress, and stops when cancelled without installing anything.
+// progress, and stops when canceled without installing anything.
 func TestFakeInstallDelay(t *testing.T) {
 	root := t.TempDir()
 	standIn := filepath.Join(root, "fakeserver")
@@ -125,10 +125,10 @@ func TestFakeInstallDelay(t *testing.T) {
 	other := filepath.Join(root, "other", exeName("demoserver"))
 	err := install.Fake(&game.Fake{Program: standIn, Delay: time.Minute}, other, nil).Install(ctx, false, nil)
 	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("a cancelled install gave %v", err)
+		t.Errorf("a canceled install gave %v", err)
 	}
 	if _, err := os.Stat(other); err == nil {
-		t.Error("a cancelled install left the program")
+		t.Error("a canceled install left the program")
 	}
 }
 

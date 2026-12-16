@@ -86,7 +86,7 @@ func register(p *Personality) {
 }
 
 // choose finds the personality for this run: the one fakeserver.json
-// names, or else the only one that recognises the command line.
+// names, or else the only one that recognizes the command line.
 func choose(cfg Config, c Call) (*Personality, error) {
 	ids := slices.Sorted(func(yield func(string) bool) {
 		for id := range personalities {
@@ -111,7 +111,7 @@ func choose(cfg Config, c Call) (*Personality, error) {
 	case 1:
 		return found[0], nil
 	case 0:
-		return nil, fmt.Errorf("no game's stand-in recognises the command line %q %q; name the game in fakeserver.json (\"game\": \"<id>\")", c.Program, c.Args.List())
+		return nil, fmt.Errorf("no game's stand-in recognizes the command line %q %q; name the game in fakeserver.json (\"game\": \"<id>\")", c.Program, c.Args.List())
 	default:
 		names := make([]string, len(found))
 		for i, p := range found {

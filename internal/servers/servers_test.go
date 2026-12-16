@@ -628,3 +628,22 @@ func TestUpdateOneAtATime(t *testing.T) {
 		t.Errorf("stars = %v (%v)", f.App.Stars, err)
 	}
 }
+
+// The Mac firewall notice is dismissed for one build, kept as
+// app.firewallNotice.
+func TestFirewallNoticeDismissed(t *testing.T) {
+	var a App
+	if a.FirewallNoticeDismissed(0) || a.FirewallNoticeDismissed(7) {
+		t.Fatal("dismissed before anyone did")
+	}
+	seven := 7
+	a.FirewallNotice = &seven
+	b, err := json.Marshal(a)
+	if err != nil || !strings.Contains(string(b), `"firewallNotice":7`) {
+		t.Fatalf("app = %s %v", b, err)
+	}
+	var back App
+	if err := json.Unmarshal(b, &back); err != nil || !back.FirewallNoticeDismissed(7) || back.FirewallNoticeDismissed(8) {
+		t.Fatalf("read back as %+v %v", back, err)
+	}
+}

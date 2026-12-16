@@ -156,7 +156,7 @@ func TestMonitorRealFacts(t *testing.T) {
 		}
 		for _, l := range shown {
 			if strings.Contains(l, "\x1b") || strings.HasPrefix(l, "[") || strings.Contains(l, "(DEBUG)") || strings.Contains(l, "load level presets") {
-				t.Errorf("the Log page shows %q: colour codes, times, debug lines and level loading should be gone", l)
+				t.Errorf("the Log page shows %q: color codes, times, debug lines and level loading should be gone", l)
 			}
 		}
 	})

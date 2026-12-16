@@ -28,7 +28,7 @@ func fakeSteamCMD(t *testing.T, child string) *SteamCMD {
 	return &SteamCMD{Dir: dir, InstallDir: filepath.Join(dir, "server")}
 }
 
-// Cancelling an install (or quitting the app during one) stops SteamCMD
+// Canceling an install (or quitting the app during one) stops SteamCMD
 // straight away, not when its download is done. The pretend SteamCMD, like
 // many network programs, carries on when nothing reads its output any more.
 func TestCancelStopsSteamCMD(t *testing.T) {
@@ -62,7 +62,7 @@ echo "Success! App '896660' fully installed."
 	cancel()
 	select {
 	case err := <-done:
-		if err == nil || err.Error() != "cancelled" {
+		if err == nil || err.Error() != "canceled" {
 			t.Fatalf("Install = %v", err)
 		}
 	case <-time.After(3 * time.Second):
