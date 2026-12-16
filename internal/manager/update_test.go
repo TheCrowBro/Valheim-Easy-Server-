@@ -296,15 +296,17 @@ func TestEnsureRecentBackup(t *testing.T) {
 // off, saying why, when that backup can't be made.
 func TestUpdateBacksUpRunningWorld(t *testing.T) {
 	srv, program := fakeReleases(t)
-	env := setup(t)
-	m := env.m
-	install(t, m)
 	exe := filepath.Join(t.TempDir(), selfupdate.ExeName)
 	os.WriteFile(exe, []byte(selfupdate.ProgramHeader+" build 4"), 0o755)
 	relaunched := make(chan struct{}, 1)
-	m.opt.AppExe, m.opt.AppBuild, m.opt.AppVersion = exe, 4, "build-4"
-	m.opt.Updater = &selfupdate.Updater{API: srv.URL}
-	m.opt.Relaunch = func() { relaunched <- struct{}{} }
+	// Set before the app starts: its update loop reads these.
+	env := setup(t, func(o *Options) {
+		o.AppExe, o.AppBuild, o.AppVersion = exe, 4, "build-4"
+		o.Updater = &selfupdate.Updater{API: srv.URL}
+		o.Relaunch = func() { relaunched <- struct{}{} }
+	})
+	m := env.m
+	install(t, m)
 
 	if err := m.StartServer(); err != nil {
 		t.Fatal(err)

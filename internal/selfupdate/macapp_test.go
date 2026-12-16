@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -138,7 +139,8 @@ func TestUpdateWholeMacApp(t *testing.T) {
 			t.Errorf("%s = %q (%v), want %q", name, b, err, want)
 		}
 	}
-	if fi, err := os.Stat(exe); err != nil || fi.Mode().Perm()&0o100 == 0 {
+	// Windows has no execute bit; the Mac app only ever swaps on a Mac.
+	if fi, err := os.Stat(exe); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm()&0o100 == 0) {
 		t.Errorf("the new program can't run: %v %v", fi, err)
 	}
 	// Nothing but the app's own files is inside it (anything else breaks
