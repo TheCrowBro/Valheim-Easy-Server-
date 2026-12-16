@@ -85,10 +85,17 @@ func TestRealServer(t *testing.T) {
 
 		// The app's save line saves without stopping.
 		time.Sleep(1100 * time.Millisecond) // a newer time stamp than the first save's
+		typed := time.Now()
 		if err := s.Console("save"); err != nil {
 			t.Fatal(err)
 		}
-		s.WaitEvent("saved", "", time.Minute)
+		// Making the new world saved it too, before "Server started", and
+		// that "saved" event may still be waiting (Mac runs 48740146853 and
+		// 47086976636 took it for this save and read the file before
+		// "save" had written it), so wait for one from after the line.
+		for e := s.WaitEvent("saved", "", time.Minute); e.Time.Before(typed); {
+			e = s.WaitEvent("saved", "", time.Minute)
+		}
 		saved := modTime(t, wld)
 		if !saved.After(first) {
 			t.Errorf("\"save\" didn't write the world (%v, before %v)", saved, first)

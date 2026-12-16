@@ -52,6 +52,10 @@ func readyAfterTakeover(real bool) time.Duration {
 // sendTimeout bounds sending one stop step (an RCON command or an API
 // call). The manager gives a call the stop job's whole time; a real server
 // asked to save over its API may take a while to answer.
+// rconOpenWait is how long an RCON stop step tries again while the port
+// refuses the connection, as the manager's (internal/manager, output.go).
+const rconOpenWait = 30 * time.Second
+
 func sendTimeout(real bool) time.Duration {
 	if real {
 		return 2 * time.Minute

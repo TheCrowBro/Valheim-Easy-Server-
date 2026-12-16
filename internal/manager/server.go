@@ -448,6 +448,10 @@ func (m *Manager) doStop(ctx context.Context, j *jobCtl, inst *instance) error {
 	steps := inst.srv.Stop(run.rec)
 	m.mu.Unlock()
 	m.notify()
+	// A probe under way finishes before the first step (see probeLoop);
+	// no new one starts while stopping is set.
+	run.probing.Lock()
+	run.probing.Unlock()
 
 	notStopping := func() {
 		m.mu.Lock()

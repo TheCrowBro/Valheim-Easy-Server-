@@ -2,6 +2,8 @@ package steamcmd
 
 import (
 	"context"
+	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -155,5 +157,50 @@ func TestCleanLine(t *testing.T) {
 		if got := cleanLine(in); got != want {
 			t.Errorf("cleanLine(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A first install whose first try fails starts the next try afresh: the
+// manifest the failed try left would have SteamCMD "reconfigure" an app
+// that was never installed, which ended in state 0x202 on the real runs.
+func TestFirstInstallRetryRemovesTheFailedTrysManifest(t *testing.T) {
+	setFreeDisk(t, 500<<30, true)
+	s, steamDir, rec := necesseInstall(t,
+		"@touch ../server/steamapps/appmanifest_1169370.acf\n"+missingConfigScript,
+		"@success\n")
+	if err := os.MkdirAll(filepath.Join(s.InstallDir, "steamapps"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Install(context.Background(), false, rec.progress); err != nil {
+		t.Fatalf("Install = %v\n%s", err, rec)
+	}
+	if n := len(steamcmdtest.Args(t, steamDir)); n != 2 {
+		t.Errorf("SteamCMD ran %d times, want 2", n)
+	}
+	if _, err := os.Stat(filepath.Join(s.InstallDir, "steamapps", "appmanifest_1169370.acf")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the failed try's manifest is still there (%v)\n%s", err, rec)
+	}
+	if !strings.Contains(rec.String(), "Removed appmanifest_1169370.acf") {
+		t.Errorf("the output doesn't say the manifest was removed:\n%s", rec)
+	}
+}
+
+// An update of an installed game keeps its manifest between tries: it
+// belongs to the files that are there.
+func TestUpdateRetryKeepsTheManifest(t *testing.T) {
+	setFreeDisk(t, 500<<30, true)
+	s, _, rec := necesseInstall(t, missingConfigScript, "@success\n")
+	manifest := filepath.Join(s.InstallDir, "steamapps", "appmanifest_1169370.acf")
+	if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte(`"AppState" {}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Install(context.Background(), false, rec.progress); err != nil {
+		t.Fatalf("Install = %v\n%s", err, rec)
+	}
+	if _, err := os.Stat(manifest); err != nil {
+		t.Errorf("the installed game's manifest went: %v", err)
 	}
 }
