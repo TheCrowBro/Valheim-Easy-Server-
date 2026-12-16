@@ -119,6 +119,16 @@ type scriptedConn struct {
 	net.PacketConn
 	reads []any
 	n     int
+	from  net.Addr // where the reads come from; nil when unknown
+	wrote [][]byte // what was sent back
+}
+
+func (c *scriptedConn) WriteTo(b []byte, to net.Addr) (int, error) {
+	if to != c.from {
+		return 0, errors.New("sent somewhere else")
+	}
+	c.wrote = append(c.wrote, append([]byte(nil), b...))
+	return len(b), nil
 }
 
 func (c *scriptedConn) ReadFrom(b []byte) (int, net.Addr, error) {
@@ -133,7 +143,7 @@ func (c *scriptedConn) ReadFrom(b []byte) (int, net.Addr, error) {
 		if len(r) > len(b) {
 			return 0, nil, errors.New("message too long") // as Windows says
 		}
-		return copy(b, r), nil, nil
+		return copy(b, r), c.from, nil
 	}
 	panic("unexpected read")
 }

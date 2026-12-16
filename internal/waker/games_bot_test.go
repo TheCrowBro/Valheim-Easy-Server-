@@ -2,8 +2,10 @@ package waker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -390,7 +392,7 @@ func TestSleepFromDiscord(t *testing.T) {
 	var nonce string
 	for i := range 3 {
 		conn.SetReadDeadline(time.Now().Add(5 * time.Second))
-		n, _, err := conn.ReadFrom(buf)
+		n, from, err := conn.ReadFrom(buf)
 		if err != nil {
 			t.Fatalf("request %d: %v", i, err)
 		}
@@ -405,7 +407,17 @@ func TestSleepFromDiscord(t *testing.T) {
 			t.Fatal("the nonce changed within one request")
 		}
 		nonce = got
+		// The app answers each repeat, from where it heard it; a wrong
+		// answer first, which the bot doesn't believe.
+		conn.WriteTo(wol.SleepAnswer("wrong", got, wol.SleepBusy), from)
+		conn.WriteTo(wol.SleepAnswer("hunter2", got, wol.SleepGoing), from)
 	}
+	f.wait(t, "the answer's update", func() bool { return has(f.edits, "tok-i2: "+sleepGoingText) })
+	waitN(t, "the status file", func() bool {
+		var st Status
+		data, _ := os.ReadFile(b.StatusFile)
+		return json.Unmarshal(data, &st) == nil && st.SleepAnswer == "going" && st.LastSleep != nil && st.Key == wol.SleepKeyID("hunter2")
+	})
 
 	// Asked again at once: told it was asked already, and nothing more is sent.
 	f.subIn("g1", "c2", "i3", "Bjorn", "sleep")
@@ -416,6 +428,35 @@ func TestSleepFromDiscord(t *testing.T) {
 	if n, _, err := conn.ReadFrom(buf); err == nil {
 		t.Fatalf("sent %d more bytes for a repeated /sleep", n)
 	}
+}
+
+// With no answer from the server computer (an older app, a computer
+// asleep already, or a firewall that drops the request), the reply says so
+// and what to check.
+func TestSleepWithoutAnswer(t *testing.T) {
+	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	f := newFakeDiscord(t, "secret")
+	b := gamesBot(t, f)
+	b.Config.Secret = "hunter2"
+	b.Config.Targets = []string{conn.LocalAddr().String()}
+	b.sleepEvery, b.sleepWait = 10*time.Millisecond, 300*time.Millisecond
+	b.query = func(context.Context, string) (Info, error) { return Info{}, errors.New("no answer") }
+	run(t, b)
+	f.wait(t, "the commands", func() bool { return len(f.commands["g1"]) == 3 })
+	f.subIn("g1", "c1", "i1", "Astrid", "sleep")
+	f.wait(t, "the update", func() bool { return has(f.edits, "tok-i1: "+noSleepAnswer) })
+	if !strings.Contains(noSleepAnswer, "Firewall") {
+		t.Error("the text doesn't point at the firewall")
+	}
+	waitN(t, "the status file", func() bool {
+		var st Status
+		data, _ := os.ReadFile(b.StatusFile)
+		return json.Unmarshal(data, &st) == nil && st.SleepAnswer == "none"
+	})
 }
 
 // Without a secret there is no /sleep: the app wouldn't believe it.

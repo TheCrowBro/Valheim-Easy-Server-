@@ -22,6 +22,7 @@ import (
 	"valheim-easy-server/internal/jetkvm/fakekvm"
 	"valheim-easy-server/internal/platform"
 	"valheim-easy-server/internal/waker"
+	"valheim-easy-server/internal/wol"
 )
 
 // newFakeBotAPI stands in for the part of Discord's API that checks a bot
@@ -117,6 +118,27 @@ func TestWakerInstall(t *testing.T) {
 	if !v.On || !v.Token || v.Bot != "Valheim" || !v.Guild || v.Status == nil || !v.Status.Connected || v.Problem != "" ||
 		!strings.Contains(v.Invite, "client_id=app1") || !strings.Contains(v.Invite, "guild_id=g1") {
 		t.Fatalf("view after = %+v", v)
+	}
+	// Its health, from what the app knows: running, the version it
+	// should have, and its /cmnd sleep key (by what it was installed with,
+	// as this stand-in doesn't say).
+	if h := v.Health; h == nil || !h.Running || h.Want != "build-7" || h.Version != v.Status.Version || h.KeyOK == nil || !*h.KeyOK || h.LastSleep != nil {
+		t.Fatalf("health = %+v", v.Health)
+	}
+	// A waker that says its key wins over what it was installed with.
+	m.mu.Lock()
+	st := *m.wk.status
+	st.Key = "0badc0de"
+	m.wk.status = &st
+	m.mu.Unlock()
+	if h := m.WakerView(false).Health; h.KeyOK == nil || *h.KeyOK {
+		t.Fatalf("a waker with another key: %+v", h)
+	}
+	m.mu.Lock()
+	st.Key = wol.SleepKeyID(m.wk.file.Secret)
+	m.mu.Unlock()
+	if h := m.WakerView(false).Health; h.KeyOK == nil || !*h.KeyOK {
+		t.Fatalf("a waker with this app's key: %+v", h)
 	}
 	readCfg := func() waker.Config {
 		var c waker.Config

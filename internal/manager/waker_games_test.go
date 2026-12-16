@@ -943,30 +943,63 @@ func TestSleepFromDiscord(t *testing.T) {
 	if mac == nil {
 		t.Skip("no network adapter with an address")
 	}
-	env := setupGames(t, []string{"minecraft"})
+	fake := newFakeDiscord(t)
+	env := setupGames(t, []string{"minecraft"}, func(o *Options) { o.DiscordURL = fake.URL })
 	m := env.m
 	m.mu.Lock()
 	m.wk.file.Secret = "hunter2"
+	m.settings.DiscordWebhook = "https://discord.com/api/webhooks/123/abc"
 	m.mu.Unlock()
 	rested := func() int32 { return env.slept.Load() + env.hibernated.Load() }
+	kvm := &net.UDPAddr{IP: net.IPv4(192, 0, 2, 9), Port: 40000}
 
 	now := time.Now()
-	m.hearWakeSignals(&scriptedConn{reads: []any{
+	bad := &scriptedConn{from: kvm, reads: []any{
 		wol.SleepPacket(mac, "wrong", now, []byte("nonce1")),
 		wol.SleepPacket(mac, "hunter2", now.Add(-time.Hour), []byte("nonce2")),
 		wol.Packet(mac, []byte("tag001")),
-	}})
+	}}
+	m.hearWakeSignals(bad)
 	time.Sleep(300 * time.Millisecond)
 	if rested() != 0 {
 		t.Fatal("went to sleep for a request that wasn't valid")
 	}
-	// The first of them says why it was left alone; the rest wait a minute.
+	if len(bad.wrote) != 0 {
+		t.Fatalf("answered requests that weren't valid: %x", bad.wrote)
+	}
+	// The first of them says why it was left alone, in the activity feed
+	// and in Discord; the rest wait.
 	if !hasText(m, "hibernate", "A /cmnd sleep request came in but was ignored: it was signed with a different key") {
 		t.Fatal("the activity feed doesn't say why the request was ignored")
 	}
+	fake.wait(t, "⚠️ A /cmnd sleep request reached the server computer but was ignored: it was signed with a different key", 1)
+	if h := m.WakerView(false).Health; h != nil {
+		t.Fatal("health shown while the waker is off")
+	}
+	m.mu.Lock()
+	heard := m.wk.file.LastSleep
+	m.mu.Unlock()
+	if heard == nil || heard.Result != "ignored" || !strings.Contains(heard.Why, "different key") {
+		t.Fatalf("last sleep request heard: %+v", heard)
+	}
+	m.sleepIgnored("again") // within the minute: neither told nor posted
+	if fake.count("ignored") != 1 || hasText(m, "hibernate", "A /cmnd sleep request came in but was ignored: again") {
+		t.Fatalf("an ignored request was told again within the minute: %q", fake.all())
+	}
 
+	// A good request, repeated: each repeat is answered, the computer
+	// rests once, and Discord hears first that it's going to sleep.
 	p := wol.SleepPacket(mac, "hunter2", now, []byte("nonce3"))
-	m.hearWakeSignals(&scriptedConn{reads: []any{p, p, p}})
+	good := &scriptedConn{from: kvm, reads: []any{p, p, p}}
+	m.hearWakeSignals(good)
+	if len(good.wrote) != 3 {
+		t.Fatalf("answered %d of 3 repeats", len(good.wrote))
+	}
+	for _, a := range good.wrote {
+		if got, ok := wol.ParseSleepAnswer(a, "hunter2", []byte("nonce3")); !ok || got != wol.SleepGoing {
+			t.Fatalf("answer %x", a)
+		}
+	}
 	waitFor(t, "the computer to rest", 30*time.Second, func() bool { return rested() == 1 })
 	time.Sleep(500 * time.Millisecond)
 	if rested() != 1 {
@@ -974,6 +1007,19 @@ func TestSleepFromDiscord(t *testing.T) {
 	}
 	if !hasText(m, "hibernate", "Someone asked from Discord (/cmnd sleep).") {
 		t.Fatal("the activity feed doesn't say who put the computer to sleep")
+	}
+	if fake.count(sleepingText) != 1 {
+		t.Fatalf("Discord wasn't told it's going to sleep: %q", fake.all())
+	}
+	m.mu.Lock()
+	heard = m.wk.file.LastSleep
+	m.mu.Unlock()
+	if heard == nil || heard.Result != "sleep" || heard.Why != "" {
+		t.Fatalf("last sleep request heard: %+v", heard)
+	}
+	b, _ := os.ReadFile(m.dataFile("jetkvm.json"))
+	if !strings.Contains(string(b), `"result": "sleep"`) {
+		t.Fatalf("jetkvm.json doesn't keep the last request: %s", b)
 	}
 }
 
@@ -993,10 +1039,18 @@ func TestSleepRefusedWhilePlaying(t *testing.T) {
 	inst.run.mon = playersMonitor(2)
 	m.mu.Unlock()
 
-	m.hearWakeSignals(&scriptedConn{reads: []any{wol.SleepPacket(mac, "hunter2", time.Now(), []byte("nonce4"))}})
+	conn := &scriptedConn{from: &net.UDPAddr{IP: net.IPv4(192, 0, 2, 9), Port: 40000},
+		reads: []any{wol.SleepPacket(mac, "hunter2", time.Now(), []byte("nonce4"))}}
+	m.hearWakeSignals(conn)
 	waitFor(t, "the refusal in the activity feed", 5*time.Second, func() bool {
 		return lifeHasText(m, "but 2 are playing (") && lifeHasText(m, "so it stays awake.")
 	})
+	if len(conn.wrote) != 1 {
+		t.Fatal("the waker wasn't answered")
+	}
+	if got, ok := wol.ParseSleepAnswer(conn.wrote[0], "hunter2", []byte("nonce4")); !ok || got != wol.SleepBusy {
+		t.Fatalf("answer %x", conn.wrote[0])
+	}
 	time.Sleep(300 * time.Millisecond)
 	if n := env.slept.Load() + env.hibernated.Load(); n != 0 || !lifeOnline(m, inst) {
 		t.Fatalf("rested %d times, or stopped the game, with players on", n)

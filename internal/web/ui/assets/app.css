@@ -172,6 +172,9 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 .muted { color: var(--muted); }
 .text-2 { color: var(--text-2); }
 .small { font-size: 13px; }
+.health-line { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0; }
+.health-line svg { width: 14px; height: 14px; flex: none; margin-top: 3px; }
+.health-line.warn svg { color: var(--warn); }
 .section-title { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 26px 0 10px; font-weight: 600; }
 
 /* ---------- buttons ---------- */

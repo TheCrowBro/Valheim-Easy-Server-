@@ -55,7 +55,7 @@ func (m *Manager) hearWakeSignals(conn net.PacketConn) {
 	buf := make([]byte, 64<<10)
 	var complained time.Time
 	for {
-		n, _, err := conn.ReadFrom(buf)
+		n, from, err := conn.ReadFrom(buf)
 		if errors.Is(err, net.ErrClosed) {
 			return // stopped listening
 		}
@@ -71,7 +71,7 @@ func (m *Manager) hearWakeSignals(conn net.PacketConn) {
 		}
 		if mac, nonce, ok := m.sleepRequest(buf[:n]); ok {
 			if wol.Mine(mac) {
-				m.sleepFromDiscord(nonce)
+				m.answerSleep(conn, from, nonce, m.sleepFromDiscord(nonce))
 			} else {
 				m.sleepIgnored("it is for another computer's network adapter (" + mac.String() + ")")
 			}
@@ -197,41 +197,104 @@ func (m *Manager) sleepProblem(b []byte) string {
 	return wol.SleepProblem(b, secret, time.Now())
 }
 
-// sleepIgnored tells the activity feed, at most once a minute, that a
-// /cmnd sleep request came in and was left alone, and why: otherwise a
-// request that goes nowhere looks like the app didn't hear it.
+// sleepSeen is a /cmnd sleep request answered lately, and its answer
+// (wol.SleepGoing or wol.SleepBusy), which each of its repeats gets too.
+type sleepSeen struct {
+	at     time.Time
+	answer byte
+}
+
+// answerSleep tells the waker that sent a /cmnd sleep request what the
+// app did (wol.SleepAnswer), so the person who asked sees it in Discord. It
+// goes back to where the request came from; an older waker ignores it.
+func (m *Manager) answerSleep(conn net.PacketConn, to net.Addr, nonce string, answer byte) {
+	if to == nil || answer == 0 {
+		return
+	}
+	m.mu.Lock()
+	secret := m.wk.file.Secret
+	m.mu.Unlock()
+	if _, err := conn.WriteTo(wol.SleepAnswer(secret, nonce, answer), to); err != nil {
+		m.log.Printf("answering a /cmnd sleep request: %v", err)
+	}
+}
+
+// How often an ignored /cmnd sleep request is told in Discord: the waker
+// repeats each request, and a wrong setup ignores every one.
+const sleepPostEvery = 10 * time.Minute
+
+// sleepIgnored tells the activity feed, at most once a minute, and the
+// main Discord channel, less often, that a /cmnd sleep request came in and
+// was left alone, and why: otherwise a request that goes nowhere looks like
+// the app didn't hear it.
 func (m *Manager) sleepIgnored(why string) {
 	m.mu.Lock()
 	if time.Since(m.wk.sleepIgnoredAt) < time.Minute {
 		m.mu.Unlock()
 		return
 	}
-	m.wk.sleepIgnoredAt = time.Now()
+	now := time.Now()
+	m.wk.sleepIgnoredAt = now
+	m.wk.file.LastSleep = &SleepHeard{At: now, Result: "ignored", Why: why}
+	link := ""
+	if now.Sub(m.wk.sleepPostedAt) >= sleepPostEvery {
+		link = m.sleepLinkLocked()
+		if link != "" {
+			m.wk.sleepPostedAt = now
+		}
+	}
 	m.mu.Unlock()
+	m.saveWaker()
 	m.addActivity("hibernate", "", "A /cmnd sleep request came in but was ignored: "+why+".")
+	if link != "" {
+		m.postSleepNote(link, "⚠️ A /cmnd sleep request reached the server computer but was ignored: "+discord.Escape(why)+".")
+	}
+}
+
+// sleepLinkLocked is the channel the app's own /cmnd sleep posts go to: the
+// main one, else the first starred game's ("" when there is neither).
+func (m *Manager) sleepLinkLocked() string {
+	if main := strings.TrimSpace(m.settings.DiscordWebhook); discord.Problem(main) == "" {
+		return main
+	}
+	for _, p := range m.wakerPicksLocked() {
+		if p.link != "" {
+			return p.link
+		}
+	}
+	return ""
+}
+
+// postSleepNote posts text about /cmnd sleep in the channel link.
+func (m *Manager) postSleepNote(link, text string) {
+	m.queueDiscord(discordPost{link: link, text: func() string { return text }, done: func(err error) {
+		if err != nil {
+			m.log.Printf("posting about /cmnd sleep in Discord: %v", err)
+		}
+	}})
 }
 
 // sleepFromDiscord handles /cmnd sleep: the computer goes to rest, as with the
 // Sleep button, unless someone is playing (then the channels of the games
 // that have players say so, and it stays awake: the panel's Sleep button
 // puts it to sleep anyway). The waker repeats its request, which is
-// answered once.
-func (m *Manager) sleepFromDiscord(nonce string) {
+// answered once; each repeat gets the same answer, for the waker
+// (wol.SleepGoing or wol.SleepBusy).
+func (m *Manager) sleepFromDiscord(nonce string) byte {
 	now := time.Now()
 	m.mu.Lock()
 	if m.wk.sleepNonces == nil {
-		m.wk.sleepNonces = map[string]time.Time{}
+		m.wk.sleepNonces = map[string]sleepSeen{}
 	}
-	for n, at := range m.wk.sleepNonces {
-		if now.Sub(at) > 2*wol.SleepWindow {
+	for n, seen := range m.wk.sleepNonces {
+		if now.Sub(seen.at) > 2*wol.SleepWindow {
 			delete(m.wk.sleepNonces, n)
 		}
 	}
-	if _, done := m.wk.sleepNonces[nonce]; done {
+	if seen, done := m.wk.sleepNonces[nonce]; done {
 		m.mu.Unlock()
-		return
+		return seen.answer
 	}
-	m.wk.sleepNonces[nonce] = now
 	type busy struct {
 		name, link string
 		players    int
@@ -244,7 +307,15 @@ func (m *Manager) sleepFromDiscord(nonce string) {
 			}
 		}
 	})
+	answer, result := wol.SleepGoing, "sleep"
+	if len(playing) > 0 {
+		answer, result = wol.SleepBusy, "playing"
+	}
+	m.wk.sleepNonces[nonce] = sleepSeen{at: now, answer: answer}
+	m.wk.file.LastSleep = &SleepHeard{At: now, Result: result}
+	link := m.sleepLinkLocked()
 	m.mu.Unlock()
+	m.saveWaker()
 	if len(playing) > 0 {
 		names := make([]string, len(playing))
 		total := 0
@@ -265,16 +336,28 @@ func (m *Manager) sleepFromDiscord(nonce string) {
 				}
 			}})
 		}
-		return
+		return answer
 	}
 	m.log.Printf("going to rest: asked from Discord (/cmnd sleep)")
+	// Said first, so it's in the channel before the games' stopped posts
+	// and the day's recap; the rest waits for them all to go out.
+	if link != "" {
+		m.postSleepNote(link, sleepingText)
+	}
 	m.go_(func() {
 		if err := m.Hibernate("Someone asked from Discord (/cmnd sleep)."); err != nil {
 			m.log.Printf("resting for /cmnd sleep: %v", err)
 			m.addActivity("hibernate", "", "Someone asked from Discord (/cmnd sleep) to put the computer to sleep, but it couldn't: "+sentence(err.Error()))
+			if link != "" {
+				m.postSleepNote(link, "😕 The server computer couldn't go to sleep: "+discord.Escape(sentence(err.Error())))
+			}
 		}
 	})
+	return answer
 }
+
+// sleepingText is the app's post when /cmnd sleep puts the computer to sleep.
+const sleepingText = "💤 Going to sleep now: someone asked with /cmnd sleep. /cmnd wake brings it back."
 
 // countPeople says how many: "1 person", "3 people".
 func countPeople(n int) string {
