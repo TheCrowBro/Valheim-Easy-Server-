@@ -36,6 +36,13 @@ var (
 	consoleTypeWait = 5 * time.Second  // a console that takes no input (the game stopped reading)
 	consoleSaveWait = 10 * time.Second // the save line before the app exits (spec 2.11)
 	stepCallWait    = 15 * time.Second // an RCON or "call" stop step's own limit
+	// rconOpenWait is how long an RCON stop step tries again while the
+	// port refuses the connection. Minecraft opens RCON after its "Done"
+	// line, and on the Mac runners its "Starting remote control listener"
+	// was still binding 5 s later (real runs 48516577318 and 48846740431):
+	// a stop asked for then went straight to Ctrl+C, which Minecraft,
+	// still starting up, never finished.
+	rconOpenWait = 30 * time.Second
 )
 
 // probeFailWarn is how many probes in a row may fail once the server is
@@ -521,9 +528,24 @@ func (m *Manager) sendRCON(ctx context.Context, run *serverRun, line string) err
 	if port == 0 {
 		return errors.New(`the run record has no "rcon" port`)
 	}
-	cctx, cancel := context.WithTimeout(ctx, stepCallWait)
+	// RCON can open a little after the server said it's ready, so a
+	// refused connection is tried again for a while (rconOpenWait) before
+	// the chain moves on. The wait ends early if the server exits.
+	cctx, cancel := context.WithTimeout(ctx, rconOpenWait+stepCallWait)
 	defer cancel()
-	_, err := rcon.Exec(cctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), password, line)
+	go func() {
+		select {
+		case <-run.done:
+			cancel()
+		case <-cctx.Done():
+		}
+	}()
+	_, err := rcon.ExecOnceOpen(cctx, net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), password, line, rconOpenWait)
+	select {
+	case <-run.done:
+		return nil // it ended: the step's wait sees that at once
+	default:
+	}
 	if err != nil && (errors.Is(err, io.EOF) || connReset(err)) {
 		return nil
 	}
@@ -573,9 +595,24 @@ func (m *Manager) probeLoop(ctx context.Context, run *serverRun, p game.Prober) 
 		if replaying {
 			continue
 		}
+		// No probe while the server stops: a Minecraft server that gets
+		// RCON's "list" just as "stop" runs never ends (the command waits
+		// for the server thread, which waits for the RCON client to
+		// finish; real Mac runs 47346441819 and 49132645369 logged "Waited
+		// 163 seconds attempting force stop!" until killed). doStop waits
+		// for a probe already under way before its first step.
+		run.probing.Lock()
+		m.mu.Lock()
+		stopping := run.stopping
+		m.mu.Unlock()
+		if stopping {
+			run.probing.Unlock()
+			continue
+		}
 		pctx, cancel := context.WithTimeout(ctx, probeWait)
 		res, err := p.Probe(pctx, rec)
 		cancel()
+		run.probing.Unlock()
 		if ctx.Err() != nil {
 			return
 		}

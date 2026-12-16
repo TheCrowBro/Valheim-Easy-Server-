@@ -561,11 +561,13 @@ jobs:
       #     "preview" (all ten new games) as well as Valheim, including the
       #     manager-level Minecraft cell (minecraft-manager). One game's
       #     failing cell fails the whole run, and no release follows;
-      #  3. Satisfactory's cell is on demand (a 15.5 GB download), which
-      #     "all" leaves out. This gate does not ask for it, so the lead
-      #     starts the run with the big games ticked, too, when Satisfactory
-      #     is among the games to ship (its run title then ends with "and
-      #     the big ones", which is still a run of all games below);
+      #  3. a game whose realserver.json says "onDemand" (none at the
+      #     moment; Satisfactory was until its 15.5 GB download was found
+      #     to fit the Windows runner) is left out of "all". This gate does
+      #     not ask for it, so the lead starts the run with the big games
+      #     ticked, too, when such a game is among the games to ship (its
+      #     run title then ends with "and the big ones", which is still a
+      #     run of all games below);
       #  4. the upgrade steps in the windows and mac jobs above run on this
       #     push as for every build, and the lead starts this workflow by
       #     hand once with the extra releases named (R2, R1 and bed004b's

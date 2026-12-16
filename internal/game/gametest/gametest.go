@@ -557,6 +557,11 @@ func (s *Session) Stop() (saved time.Time) {
 	if len(steps) == 0 {
 		s.t.Fatalf("gametest: %s's Stop gave no steps", s.info.ID)
 	}
+	// As the manager: no probe from now on, and one under way finishes
+	// before the first step.
+	a.stopping.Store(true)
+	a.probing.Lock()
+	a.probing.Unlock()
 	stopped := false
 	for _, st := range steps {
 		sent := time.Now()
@@ -654,7 +659,22 @@ func (s *Session) send(a *attachment, st game.StopStep) error {
 		if port == 0 {
 			return errors.New(`the run record has no "rcon" port`)
 		}
-		_, err := rcon.Exec(ctx, fmt.Sprintf("127.0.0.1:%d", port), a.rec.Secrets["rcon"], st.Line)
+		// As the manager: a refused connection is tried again for a
+		// while (RCON may open after the server said it's ready), unless
+		// the server ends.
+		rctx, cancel := context.WithTimeout(context.Background(), rconOpenWait+sendTimeout(s.o.Real))
+		defer cancel()
+		go func() {
+			select {
+			case <-a.ended:
+				cancel()
+			case <-rctx.Done():
+			}
+		}()
+		_, err := rcon.ExecOnceOpen(rctx, fmt.Sprintf("127.0.0.1:%d", port), a.rec.Secrets["rcon"], st.Line, rconOpenWait)
+		if a.hasEnded() {
+			return nil
+		}
 		return err
 	case "call":
 		if st.Call == nil {

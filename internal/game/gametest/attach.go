@@ -9,6 +9,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"valheim-easy-server/internal/game"
@@ -42,6 +43,12 @@ type attachment struct {
 	// holds procMu and refuses once it is released.
 	procMu       sync.Mutex
 	procReleased bool
+
+	// probing is held while a probe runs; stopping, set by Stop, keeps
+	// new ones from starting, as the manager does (a probe's RCON "list"
+	// arriving with Minecraft's "stop" leaves the server never ending).
+	probing  sync.Mutex
+	stopping atomic.Bool
 
 	// Under s.mu:
 	events   []game.Event
@@ -269,9 +276,15 @@ func (a *attachment) probe(ctx context.Context, p game.Prober) {
 			return
 		case <-time.After(wait):
 		}
+		a.probing.Lock()
+		if a.stopping.Load() {
+			a.probing.Unlock()
+			continue
+		}
 		pctx, cancel := context.WithTimeout(ctx, probeLimit)
 		res, err := p.Probe(pctx, a.rec)
 		cancel()
+		a.probing.Unlock()
 		if err != nil {
 			if fails++; fails == 3 && ready {
 				a.s.tlog.Printf("the probe failed three times in a row: %v", err)
