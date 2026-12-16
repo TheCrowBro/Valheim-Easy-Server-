@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"valheim-easy-server/internal/steamcmd/steamcmdtest"
 )
@@ -16,6 +17,7 @@ import (
 // TestMain lets the test binary also play SteamCMD (see steamcmdtest), so
 // the SteamCMD tests run the real installer on every system.
 func TestMain(m *testing.M) {
+	netWait = 10 * time.Millisecond // tries again at once
 	steamcmdtest.Main(m)
 }
 

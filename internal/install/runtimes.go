@@ -392,32 +392,52 @@ func findExe(root, name string, inBin bool) (string, bool) {
 }
 
 // getJSON reads a small JSON answer from a download site.
+//
+// A connection that breaks before the answer comes (reset, refused, timed
+// out) is tried again, up to netTries times in all, as a download is: gate
+// run 49856563743 lost Minecraft's Windows cell to one reset ("wsarecv: An
+// existing connection was forcibly closed by the remote host") on
+// Adoptium's list.
 func getJSON(ctx context.Context, link, site string, v any) error {
+	for try := 1; ; try++ {
+		again, err := getJSONOnce(ctx, link, site, v)
+		if err == nil || !again || try == netTries || ctx.Err() != nil {
+			return err
+		}
+		if !netPause(ctx, try) {
+			return ctx.Err()
+		}
+	}
+}
+
+// getJSONOnce is one try of getJSON. again says whether the connection
+// broke, so another try may work.
+func getJSONOnce(parent context.Context, link, site string, v any) (again bool, err error) {
 	// A list is small: a site that hasn't answered in a minute won't.
-	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	ctx, cancel := context.WithTimeout(parent, time.Minute)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	req.Header.Set("User-Agent", userAgent)
 	req.Header.Set("Accept", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
 		if errors.Is(ctx.Err(), context.Canceled) {
-			return ctx.Err()
+			return false, ctx.Err()
 		}
-		return fmt.Errorf("Couldn't reach %s. Check the internet connection. (%v)", site, err)
+		return parent.Err() == nil, fmt.Errorf("Couldn't reach %s. Check the internet connection. (%v)", site, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("Couldn't get the download list from %s (it said %s).", site, resp.Status)
+		return false, fmt.Errorf("Couldn't get the download list from %s (it said %s).", site, resp.Status)
 	}
 	// Answers are a few kB (.NET's whole channel is about 1 MB).
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(v); err != nil {
-		return fmt.Errorf("%s answered something the app doesn't understand (%v).", site, err)
+		return false, fmt.Errorf("%s answered something the app doesn't understand (%v).", site, err)
 	}
-	return nil
+	return false, nil
 }
 
 // writeJSON writes v to path in one piece (a temp file, then a rename), so a
