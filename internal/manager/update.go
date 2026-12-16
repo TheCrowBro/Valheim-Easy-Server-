@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"valheim-easy-server/internal/config"
+	"valheim-easy-server/internal/game"
 	"valheim-easy-server/internal/selfupdate"
+	"valheim-easy-server/internal/worlds"
 )
 
 // AppInfo is this app's version and what the last update check found.
@@ -39,6 +41,8 @@ type appUpdate struct {
 	updating  bool
 	failed    int // a build that didn't start
 	warned    int // the build a failed update was reported for
+
+	backupWarned int // the build an update put off for want of a backup was reported for
 }
 
 // updateRecord is kept in update.json while the app restarts into a new
@@ -207,6 +211,22 @@ func (m *Manager) checkForUpdate(install, auto bool) error {
 		return err
 	}
 
+	// A running game keeps running while the app restarts, but its world
+	// gets a fresh backup first in case the handover goes wrong. No backup,
+	// no update: it is tried again later.
+	if err := m.backupBeforeUpdate(rel.Build); err != nil {
+		m.mu.Lock()
+		m.app.updating, m.app.err = false, err.Error()
+		warn := m.app.backupWarned != rel.Build
+		m.app.backupWarned = rel.Build
+		m.mu.Unlock()
+		if warn {
+			m.addActivity("warning", "", err.Error())
+		}
+		m.notify()
+		return err
+	}
+
 	exe := m.opt.AppExe
 	if rel.HasApp() && selfupdate.CanReplaceApp(exe) {
 		// A Mac app is replaced whole, so Apple's signature stays valid.
@@ -273,4 +293,68 @@ func (m *Manager) runningNames() []string {
 		}
 	})
 	return out
+}
+
+// updateBackupAge is how old a running world's newest backup may be for an
+// update to go ahead without making another one.
+const updateBackupAge = time.Hour
+
+// backupBeforeUpdate makes sure the world of every running game has a
+// backup from the last hour, or from after its last save, making one where
+// it hasn't (and saying so). It answers why the update to build can't go
+// ahead when a backup can't be made. Nothing running: nothing to do.
+func (m *Manager) backupBeforeUpdate(build int) error {
+	type running struct {
+		inst     *instance
+		world    string
+		lastSave time.Time
+	}
+	var list []running
+	m.mu.Lock()
+	m.eachInstance(func(inst *instance) {
+		if inst.run != nil && inst.srv != nil && inst.run.rec.World != "" {
+			list = append(list, running{inst, inst.run.rec.World, inst.run.state().LastSave})
+		}
+	})
+	m.mu.Unlock()
+	for _, r := range list {
+		made, err := ensureRecentBackup(r.inst.srv.Worlds(), r.world, r.lastSave, time.Now())
+		if err != nil {
+			return fmt.Errorf("The app wasn't updated to build %d because a backup of the %s world %q couldn't be made first (%v); it will try again later.", build, r.inst.short(), r.world, err)
+		}
+		if made {
+			m.instActivity(r.inst, "backup", "", fmt.Sprintf("A backup of %q was made before updating the app.", r.world))
+		}
+	}
+	return nil
+}
+
+// ensureRecentBackup backs world up unless it has a backup from the last
+// updateBackupAge, or one from after it was last saved (lastSave, or the
+// world's files). It reports whether it made one. A world that hasn't been
+// saved yet has nothing to lose.
+func ensureRecentBackup(w game.Worlds, world string, lastSave, now time.Time) (bool, error) {
+	got, err := w.Get(world)
+	if errors.Is(err, worlds.ErrNotFound) || err == nil && got.NeverSaved {
+		return false, nil
+	}
+	if err == nil {
+		saved := lastSave
+		if got.Modified.After(saved) {
+			saved = got.Modified
+		}
+		for _, b := range got.Backups {
+			age := now.Sub(b.Time)
+			if age > -time.Minute && age < updateBackupAge || !saved.IsZero() && !b.Time.Before(saved) {
+				return false, nil
+			}
+		}
+	}
+	if _, err := w.Backup(world, "before-update"); err != nil {
+		if errors.Is(err, worlds.ErrNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }

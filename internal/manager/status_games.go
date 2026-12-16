@@ -220,6 +220,7 @@ func (m *Manager) gamesStatusLocked(st *Status, lan []string, legacy gameView) {
 	st.Router = m.routerSummaryLocked() // N
 	st.SafeMode = m.safeMode
 	st.CleanJokes = m.servers.App.CleanJokesOn()
+	st.FirewallNotice = macFirewallAsks && !m.servers.App.FirewallNoticeDismissed(m.opt.AppBuild)
 }
 
 // gameWarningsLocked are a non-legacy game's own warnings, from memory:

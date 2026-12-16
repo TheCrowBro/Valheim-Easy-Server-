@@ -328,6 +328,15 @@ func (m *Manager) UpdateAppSettings(ch AppSettingsChange) error {
 		}
 		m.go_(func() { m.routerPortsChanged(on) }) // N
 	}
+	if ch.DismissFirewallNotice {
+		build := m.opt.AppBuild
+		if err := m.updateServers(func(f *servers.File) error {
+			f.App.FirewallNotice = &build
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

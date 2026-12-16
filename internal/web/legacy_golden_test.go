@@ -237,7 +237,7 @@ func fill(v reflect.Value, depth int) {
 // and in the objects the old panel reads closely.
 var statusAllowed = map[string]bool{
 	"$.games": true, "$.jobs": true, "$.stars": true, "$.sidebar": true, "$.online": true,
-	"$.playing": true, "$.router": true, "$.safeMode": true, "$.cleanJokes": true,
+	"$.playing": true, "$.router": true, "$.safeMode": true, "$.cleanJokes": true, "$.firewallNotice": true,
 	"$.job.game": true, // the instance a job is for (spec 4.2)
 }
 

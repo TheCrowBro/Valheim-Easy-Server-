@@ -553,6 +553,9 @@ type AppSettingsChange struct {
 	StartAfterWake *bool `json:"startAfterWake,omitempty"`
 	CleanJokes     *bool `json:"cleanJokes,omitempty"`
 	RouterPorts    *bool `json:"routerPorts,omitempty"`
+	// DismissFirewallNotice hides the Mac firewall notice for this build
+	// (servers.json app.firewallNotice).
+	DismissFirewallNotice bool `json:"dismissFirewallNotice,omitempty"`
 }
 
 // --- worlds -----------------------------------------------------------------
