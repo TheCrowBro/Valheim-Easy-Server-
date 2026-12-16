@@ -308,6 +308,8 @@ func appBackupLabel(reason string) string {
 		return "Copy kept when the world was deleted"
 	case "before-rename":
 		return "Automatic copy before renaming"
+	case "before-update":
+		return "Automatic copy before an update"
 	}
 	return "Backup made in this app"
 }
