@@ -45,6 +45,7 @@ type Vault struct {
 	absent     map[string]bool   // the store is known not to hold these
 	unreadable map[string]bool   // the store failed to read these: never delete them
 	noted      bool
+	keepPlain  bool // Hide also leaves the secrets in the files
 }
 
 // NewVault keeps secrets in store; with a nil store they stay in the
@@ -54,6 +55,18 @@ func NewVault(store Store, note func(string)) *Vault {
 		note = func(string) {}
 	}
 	return &Vault{store: store, note: note, known: map[string]string{}, absent: map[string]bool{}, unreadable: map[string]bool{}}
+}
+
+// KeepPlain sets whether Hide also leaves each secret in the file (while
+// the store already gets it), so an older version of the app, which only
+// reads the files, still finds it.
+func (v *Vault) KeepPlain(keep bool) {
+	if v == nil {
+		return
+	}
+	v.mu.Lock()
+	v.keepPlain = keep
+	v.mu.Unlock()
 }
 
 // Stored reports whether the vault has a store at all.
@@ -101,9 +114,10 @@ func (v *Vault) Reveal(name, inFile string) string {
 
 // Hide is what a file should hold for the secret value about to be
 // written: "" when the store now holds it (it was written and read back
-// unchanged), else value itself, so it stays in the file as before. An
-// empty value forgets the stored one, unless the store couldn't be read
-// for it, which may only mean it is locked for now.
+// unchanged) and it isn't kept in the files as well (KeepPlain), else
+// value itself, so it stays in the file as before. An empty value
+// forgets the stored one, unless the store couldn't be read for it, which
+// may only mean it is locked for now.
 func (v *Vault) Hide(name, value string) string {
 	if !v.Stored() {
 		if value != "" && v != nil {
@@ -115,6 +129,13 @@ func (v *Vault) Hide(name, value string) string {
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
+	if inFile := v.hideLocked(name, value); inFile != "" || !v.keepPlain {
+		return inFile
+	}
+	return value
+}
+
+func (v *Vault) hideLocked(name, value string) string {
 	if value == "" {
 		if v.absent[name] || v.unreadable[name] {
 			return ""

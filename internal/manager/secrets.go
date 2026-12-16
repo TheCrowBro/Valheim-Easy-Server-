@@ -8,12 +8,20 @@ package manager
 // filled in when a file is read and taken out when it is written, and the
 // files keep their shape, with the field left empty. When the store can't
 // be used they stay in the files, as before.
+//
+// For the first day (secretsGrace) after the app first keeps them in the
+// store, every secret goes to both places: the store, and the files as
+// before. An older version, which reads only the files, then still works
+// when the app rolls itself back after a failed update, or the owner goes
+// back by hand. Once the day is over (checked at each start and hourly),
+// they leave the files (servers.json app.secretsMoved), and stay out.
 
 import (
 	"errors"
 	"os"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"valheim-easy-server/internal/config"
 	"valheim-easy-server/internal/servers"
@@ -32,8 +40,116 @@ func secretGameWebhook(id string) string { return "webhook." + id }
 
 // --- settings.json ---------------------------------------------------------
 
-func settingsHaveSecrets(s config.Settings) bool {
-	return s.DiscordBotToken != "" || s.DiscordWebhook != ""
+// secretsGrace is how long the secrets stay in the plain files as well,
+// after the app first keeps them in the store.
+const secretsGrace = 24 * time.Hour
+
+// startSecrets is what New does with the secrets, after reading every
+// file: it copies those the files hold into the store and, when the day
+// of grace is over, takes them out of the files.
+func (m *Manager) startSecrets(now time.Time) {
+	if !m.vault.Stored() {
+		return
+	}
+	m.secretsPlain.Store(true)
+	moved, over := m.secretsState(now)
+	if moved || over {
+		m.finishSecrets(moved)
+		return
+	}
+	m.copySecrets() // to the store; the files keep them too
+	if m.safeMode != "" {
+		return // the day can't be recorded: they stay in the files too
+	}
+	if err := m.updateServers(func(f *servers.File) error {
+		if f.App.SecretsKept == nil {
+			t := now.UTC()
+			f.App.SecretsKept = &t
+		}
+		return nil
+	}); err != nil {
+		m.log.Printf("secrets: %v", err)
+	}
+}
+
+// secretsState is whether the secrets have left the files already, and
+// whether the day of grace is over.
+func (m *Manager) secretsState(now time.Time) (moved, over bool) {
+	m.mu.Lock()
+	app := m.servers.App
+	safe := m.safeMode != ""
+	m.mu.Unlock()
+	if safe {
+		return false, false
+	}
+	return app.SecretsMoved, app.SecretsKept != nil && now.Sub(*app.SecretsKept) >= secretsGrace
+}
+
+// copySecrets puts the secrets the files hold in the store. While the
+// day of grace lasts, nothing changes in the files; after it, they leave
+// the files (and servers.json's backup).
+func (m *Manager) copySecrets() {
+	m.mu.Lock()
+	m.moveSettingsSecrets(m.paths.Settings, m.settings)
+	wk := m.wk.file.Secret != ""
+	m.mu.Unlock()
+	if wk {
+		m.saveWaker()
+	}
+	m.moveServersSecrets()
+	m.moveJetKVMKey()
+}
+
+// finishSecrets ends the day of grace: from now on the secrets are only
+// in the store. moved says servers.json already records it.
+func (m *Manager) finishSecrets(moved bool) {
+	m.vault.KeepPlain(false)
+	m.secretsPlain.Store(false)
+	if !moved {
+		if err := m.updateServers(func(f *servers.File) error {
+			f.App.SecretsMoved = true
+			return nil
+		}); err != nil {
+			m.log.Printf("secrets: %v", err)
+		}
+	}
+	m.copySecrets()
+	if !moved {
+		m.log.Printf("secrets: the Discord secrets and the JetKVM key are now only in %s", m.vaultWhere())
+	}
+}
+
+// secretsLoop ends the day of grace while the app runs.
+func (m *Manager) secretsLoop() {
+	if !m.secretsPlain.Load() {
+		return
+	}
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-m.ctx.Done():
+			return
+		case now := <-t.C:
+			if m.checkSecrets(now) {
+				return
+			}
+		}
+	}
+}
+
+// checkSecrets ends the day of grace when it is over, and says whether
+// the secrets are out of the files now.
+func (m *Manager) checkSecrets(now time.Time) bool {
+	if !m.secretsPlain.Load() {
+		return true
+	}
+	moved, over := m.secretsState(now)
+	if !moved && !over {
+		return false
+	}
+	m.finishSecrets(moved)
+	return true
 }
 
 // revealSettings fills in the secrets settings.json leaves out.
@@ -56,7 +172,7 @@ func (m *Manager) hideSettings(s config.Settings) config.Settings {
 func (m *Manager) moveSettingsSecrets(path string, s config.Settings) {
 	hidden := m.hideSettings(s)
 	if hidden.DiscordBotToken == s.DiscordBotToken && hidden.DiscordWebhook == s.DiscordWebhook {
-		return // the store took none of them: the file stays as it is
+		return // they stay in the file too (the day of grace, or the store failed)
 	}
 	if err := config.Save(path, hidden); err != nil {
 		m.log.Printf("secrets: couldn't take them out of settings.json: %v", err)
@@ -132,7 +248,7 @@ func (m *Manager) moveServersSecrets() {
 		m.revealServers(f)
 		return m.hideServers(f)
 	})
-	if err == nil {
+	if err == nil && !m.secretsPlain.Load() {
 		err = servers.Rewrite(path+servers.BackupSuffix, func(f *servers.File) bool {
 			changed := false
 			for i := range f.Instances {

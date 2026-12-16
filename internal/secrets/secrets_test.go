@@ -79,3 +79,22 @@ func TestNoStore(t *testing.T) {
 		t.Fatalf("notes: %q", notes)
 	}
 }
+
+func TestVaultKeepPlain(t *testing.T) {
+	s := NewMemory()
+	v := NewVault(s, nil)
+	v.KeepPlain(true)
+	if got := v.Hide("a", "x"); got != "x" {
+		t.Fatalf("Hide while keeping plain = %q", got)
+	}
+	if got, _ := s.Has("a"); got != "x" {
+		t.Fatalf("store = %q", got)
+	}
+	if got := v.Hide("a", "x"); got != "x" {
+		t.Fatalf("Hide again while keeping plain = %q", got)
+	}
+	v.KeepPlain(false)
+	if got := v.Hide("a", "x"); got != "" {
+		t.Fatalf("Hide after = %q", got)
+	}
+}

@@ -60,8 +60,15 @@ type App struct {
 	CleanJokes    *bool    `json:"cleanJokes,omitempty"`  // nil = off
 	// FirewallNotice is the app build whose Mac firewall notice was
 	// dismissed; nil = never (the notice comes back after each update).
-	FirewallNotice *int                       `json:"firewallNotice,omitempty"`
-	Unknown        map[string]json.RawMessage `json:"-"`
+	FirewallNotice *int `json:"firewallNotice,omitempty"`
+	// SecretsKept is when the app first kept its secrets (the Discord
+	// token and webhooks, the JetKVM key) in the computer's secret store.
+	// For a day after, they stay in the plain files too, so an older
+	// version (an automatic rollback, or going back by hand) still finds
+	// them; SecretsMoved says they have since been taken out of the files.
+	SecretsKept  *time.Time                 `json:"secretsKept,omitempty"`
+	SecretsMoved bool                       `json:"secretsMoved,omitempty"`
+	Unknown      map[string]json.RawMessage `json:"-"`
 }
 
 // Instance is one server of a game on this computer.

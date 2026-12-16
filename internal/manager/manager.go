@@ -137,6 +137,7 @@ type Manager struct {
 	discordPending atomic.Int32   // queued or being posted
 	keyMu          sync.Mutex     // the app's key for the JetKVM is made once
 	vault          *secrets.Vault // secrets.go: keeps secrets out of the plain files
+	secretsPlain   atomic.Bool    // secrets.go: within the day they stay in the files too
 	runFileMu      sync.Mutex     // run records, written by saveRunInfo
 
 	// The legacy game's settings and folders as immutable snapshots, swapped
@@ -228,9 +229,9 @@ func New(opt Options) (*Manager, error) {
 		jobSeq: int(time.Now().UnixMilli()),
 	}
 	m.vault = secrets.NewVault(opt.Secrets, func(line string) { m.log.Printf("secrets: %s", line) })
+	m.vault.KeepPlain(true) // until startSecrets knows the day of grace is over
 	settingsPath := filepath.Join(opt.DataDir, "settings.json")
 	s, existed, err := config.Load(settingsPath)
-	plainSecrets := settingsHaveSecrets(s)
 	s = m.revealSettings(s)
 	if err != nil {
 		// Keep the damaged file for inspection and start from defaults.
@@ -246,8 +247,6 @@ func New(opt Options) (*Manager, error) {
 		if err := config.Save(settingsPath, m.hideSettings(s)); err != nil {
 			return nil, fmt.Errorf("can't write to %s: %w", opt.DataDir, err)
 		}
-	} else if plainSecrets && m.vault.Stored() {
-		m.moveSettingsSecrets(settingsPath, s)
 	}
 	if opt.Installer == nil && opt.NewInstaller != nil {
 		opt.Installer = opt.NewInstaller(m.paths)
@@ -309,8 +308,7 @@ func New(opt Options) (*Manager, error) {
 	m.loadPlayed(inst)
 	m.loadRecords(inst)
 	m.loadWaker()
-	m.moveServersSecrets()
-	m.moveJetKVMKey()
+	m.startSecrets(time.Now())
 	m.machine = platform.Machine()
 	m.machineIdleSince = time.Now()
 	return m, nil
@@ -337,6 +335,7 @@ func (m *Manager) Start() {
 	m.go_(m.checksLoop)
 	m.go_(m.discordLoop)
 	m.go_(m.updateLoop)
+	m.go_(m.secretsLoop)
 	m.go_(func() {
 		// Every game this version runs; a foreign one's files are never read.
 		m.eachInstance(func(i *instance) {
