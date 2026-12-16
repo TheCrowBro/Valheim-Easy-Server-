@@ -480,10 +480,16 @@ func (m *Manager) updateServers(change func(*servers.File) error) error {
 	defer m.serversMu.Unlock()
 	var next servers.File
 	err := servers.Update(filepath.Join(m.opt.DataDir, servers.FileName), func(f *servers.File) error {
+		// The file leaves out the webhooks the secret store keeps
+		// (secrets.go): change sees them, and they are left out again.
+		m.revealServers(f)
+		before := cloneServers(*f)
 		if err := change(f); err != nil {
 			return err
 		}
-		next = *f // Update's own copy, which nothing changes after this
+		next = cloneServers(*f) // a copy hideServers leaves as it is
+		m.forgetServers(before, next)
+		m.hideServers(f)
 		return nil
 	})
 	if err != nil {

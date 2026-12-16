@@ -32,6 +32,7 @@ import (
 	_ "valheim-easy-server/internal/games/all" // every game this build hosts, found by the manager through internal/game
 	"valheim-easy-server/internal/manager"
 	"valheim-easy-server/internal/platform"
+	"valheim-easy-server/internal/secrets"
 	"valheim-easy-server/internal/selfupdate"
 	"valheim-easy-server/internal/steamcmd"
 	"valheim-easy-server/internal/tray"
@@ -146,6 +147,9 @@ func main() {
 	}
 
 	opt := manager.Options{DataDir: dataDir, AppExe: exe, Logger: logger, DiscordURL: *devDiscord, AppVersion: version}
+	// The Discord token and webhooks and the JetKVM key go in the Keychain
+	// (Mac) or are encrypted for this Windows user, not in plain files.
+	opt.Secrets = secrets.OS(dataDir)
 	if *devDiscord != "" {
 		opt.DiscordAPI = strings.TrimRight(*devDiscord, "/") + "/api/v10" // where the waker's bot token is checked
 	}

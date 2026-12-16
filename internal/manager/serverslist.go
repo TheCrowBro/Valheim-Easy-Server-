@@ -79,6 +79,7 @@ func (m *Manager) openServers(now time.Time) {
 		m.enterSafeModeLocked(now, safeModeText(inst, err))
 		return
 	}
+	m.revealServers(&f)
 	m.serversNote = o.Warning()
 	m.found = o.Found
 	m.publishServersLocked(f)
